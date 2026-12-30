@@ -10,49 +10,49 @@ export const SKETCHFAB_MANIFEST = {
     url: './assets/models/kuntilanak.glb',
     targetHeight: 2.35,
     rotY: 0,
-    credit: 'Kuntilanak_Indonesian ghost by udi_kreasindo3D (CC-BY)',
-    source: 'https://sketchfab.com/3d-models/kuntilanak-indonesian-ghost-747c8d863b344ee09505f0d0ccd679f8',
+    credit: 'Ghost Woman in White Dress (Mint.gg, CC0 1.0)',
+    source: 'https://mint.gg/free-3d-models/ghost-woman-in-white-dress',
   },
   pocong: {
     url: './assets/models/pocong.glb',
     targetHeight: 2.0,
     rotY: 0,
-    credit: 'Pocong (Scary) by fdhlan21 (CC-BY)',
-    source: 'https://sketchfab.com/3d-models/pocong-scary-d67d45b786cb4b69b345aef43ea4f59b',
+    credit: 'Wrapped Mummy Figure (Mint.gg, CC0 1.0)',
+    source: 'https://mint.gg/free-3d-models/wrapped-mummy-figure',
   },
   genderuwo: {
     url: './assets/models/genderuwo.glb',
     targetHeight: 3.1,
     rotY: 0,
-    credit: 'Genderuwo (CC-BY Sketchfab)',
-    source: 'https://sketchfab.com/3d-models/monster-cute-genderuwo-2b59f3769f0042a3b272b6482b954bea',
+    credit: 'Bigfoot Sasquatch Creature (Mint.gg, CC0 1.0)',
+    source: 'https://mint.gg/free-3d-models/bigfoot-sasquatch-creature',
   },
   house: {
     url: './assets/models/house.glb',
     targetHeight: 5.2,
     rotY: 0,
-    credit: '[old] Indonesian Simple House by iwak.rebus (CC-BY)',
-    source: 'https://sketchfab.com/3d-models/old-indonesian-simple-house-ec295239d58d46cabedcce1607bf8135',
+    credit: 'Malay Kampung House (Mint.gg, CC0 1.0)',
+    source: 'https://mint.gg/free-3d-models/malay-kampung-house',
   },
   mosque: {
     url: './assets/models/mosque.glb',
     targetHeight: 11.5,
     rotY: 0,
-    credit: 'Simple Mosque by ferelian75 (CC-BY)',
-    source: 'https://sketchfab.com/3d-models/simple-mosque-cc24cab5418b43d981bce47f2ad98284',
+    credit: 'Masjid Nabawi Green Dome (Mint.gg, CC0 1.0)',
+    source: 'https://mint.gg/free-3d-models/masjid-nabawi-green-dome',
   },
   motor: {
     url: './assets/models/motor.glb',
     targetHeight: 1.35,
     rotY: 0,
-    credit: 'Motor (optional Sketchfab GLB)',
-    source: '',
+    credit: 'Black Moped (Mint.gg, CC0 1.0)',
+    source: 'https://mint.gg/free-3d-models/black-moped',
   },
   player: {
     url: './assets/models/player.glb',
     targetHeight: 1.85,
     rotY: Math.PI,
-    credit: 'Player Character (optional Sketchfab GLB)',
+    credit: 'Player Character (optional GLB)',
     source: '',
   },
 };
@@ -132,14 +132,14 @@ export async function preloadSketchfabAssets() {
   return Object.fromEntries(results);
 }
 
-export function instantiateAsset(key) {
+export function instantiateAsset(key, targetHeightOverride = null) {
   const def = SKETCHFAB_MANIFEST[key];
   if (!def) return null;
   const gltf = cache.get(def.url);
   if (!gltf || !gltf.scene) return null;
   const holder = new THREE.Group();
   const cloned = gltf.scene.clone(true);
-  normalizeModel(cloned, def.targetHeight, def.rotY || 0);
+  normalizeModel(cloned, targetHeightOverride || def.targetHeight, def.rotY || 0);
   holder.add(cloned);
   return holder;
 }

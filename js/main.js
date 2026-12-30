@@ -1389,23 +1389,31 @@ if (urlRoom) {
   if (st) st.textContent = `Kode undangan: ${urlRoom.toUpperCase()} — klik GABUNG`;
 }
 
-// Preload optional Sketchfab GLB models from ./assets/models/
+// Preload CC0 Mint.gg GLB models from ./assets/models/
 const assetBadge = $('asset-badge');
 preloadSketchfabAssets().then((res) => {
-  const count = res?.loadedCount || 0;
+  const loadedKeys = Object.entries(res || {}).filter(([, ok]) => ok).map(([k]) => k);
+  const count = loadedKeys.length;
   if (count > 0) {
-    if (assetBadge) assetBadge.textContent = `GLB Sketchfab aktif: ${count} model`;
+    if (assetBadge) assetBadge.textContent = `Model 3D GLB aktif: ${count} (Mint.gg CC0)`;
     for (const g of ghosts) {
-      const key = g.type === 'kunti' ? 'kuntilanak' : g.type;
-      const targetH = g.type === 'genderuwo' ? 2.8 : g.type === 'kunti' ? 1.95 : 1.85;
-      const glbMesh = instantiateAsset(key, targetH);
+      const targetH = g.type === 'genderuwo' ? 2.8 : g.type === 'kunti' ? 2.05 : 1.9;
+      const glbMesh = instantiateAsset(g.type, targetH);
       if (glbMesh) {
         g.mesh.clear();
         g.mesh.add(glbMesh);
       }
     }
+    const motorGlb = instantiateAsset('motor', 1.35);
+    if (motorGlb && motorMesh) {
+      // Keep headlight cone/glow if present; replace body meshes with GLB
+      const keepLights = motorMesh.children.filter((c) => c.isLight || c.isSpotLight || c.isPointLight);
+      motorMesh.clear();
+      motorMesh.add(motorGlb);
+      for (const l of keepLights) motorMesh.add(l);
+    }
   } else {
-    if (assetBadge) assetBadge.textContent = '3D Prosedural + siap GLB Sketchfab';
+    if (assetBadge) assetBadge.textContent = '3D Prosedural + siap GLB';
   }
 }).catch(() => {
   if (assetBadge) assetBadge.textContent = '3D Prosedural aktif';
