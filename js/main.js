@@ -254,6 +254,7 @@ function getScareClone(ghostType) {
   const clone = srcGhost.mesh.clone(true);
   clone.position.set(0, 0, 0);
   clone.rotation.set(0, 0, 0);
+  clone.scale.set(1, 1, 1);
   scareClones.set(ghostType, clone);
   scareRig.add(clone);
   return clone;
@@ -1021,20 +1022,61 @@ function updateGhosts(dt) {
       g.z = MOSQUE.z + Math.sin(ang) * (MOSQUE.safeRadius + 1.5);
     }
 
-    // Type-specific animation
+    // Procedural locomotion animation (GLB Mint.gg meshes have 0 embedded bones/animations)
+    const isMoving = moveX !== 0 || moveZ !== 0;
+    const isChasing = g.state === 'CHASE';
+    const speedRatio = isMoving ? Math.min(2.0, Math.max(0.65, spd / Math.max(0.5, g.cfg.speed))) : 0.35;
+    g.phase += dt * (speedRatio - 1) * 1.15;
+
     let y = 0;
-    let tilt = 0;
+    let pitch = 0;
+    let roll = 0;
+    let yawTwist = 0;
+    let sx = 1;
+    let sy = 1;
+
     if (g.type === 'pocong') {
-      y = Math.abs(Math.sin(g.phase * 5.0)) * 0.65;
-      tilt = Math.sin(g.phase * 5.0) * 0.08;
+      // Rhythmic hop cycle with anticipation crouch & squash-and-stretch on landing
+      const hopRate = isMoving ? (isChasing ? 5.6 : 4.2) : 2.1;
+      const cycle = Math.sin(g.phase * hopRate);
+      const air = Math.max(0, cycle);
+      const jump = Math.pow(air, 0.72);
+      y = jump * (isChasing ? 0.92 : 0.68);
+      if (isMoving) {
+        pitch = 0.08 + jump * (isChasing ? 0.20 : 0.12) - (1 - jump) * 0.06;
+        roll = Math.sin(g.phase * hopRate * 0.5) * 0.09;
+      } else {
+        pitch = Math.sin(g.phase * 1.8) * 0.04;
+      }
+      // Squash right at ground contact, stretch mid-air
+      sy = air > 0.05 ? 1 + jump * 0.13 : 0.87 + (cycle + 1) * 0.05;
+      sx = 1 / Math.sqrt(sy);
     } else if (g.type === 'kunti') {
-      y = 0.28 + Math.sin(g.phase * 2.5) * 0.22;
+      // Eerie gliding float with forward spectral lunge lean & drifting sway
+      const glide = Math.sin(g.phase * (isChasing ? 3.4 : 2.3));
+      const sway = Math.sin(g.phase * (isChasing ? 2.6 : 1.7));
+      y = (isChasing ? 0.42 : 0.30) + glide * 0.26;
+      pitch = isMoving ? (isChasing ? 0.24 : 0.11) + glide * 0.06 : Math.sin(g.phase * 1.5) * 0.03;
+      roll = sway * (isChasing ? 0.14 : 0.08);
+      yawTwist = sway * 0.07;
+      sy = 1 + Math.sin(g.phase * 2.9) * 0.04;
+      sx = 1 - Math.sin(g.phase * 2.9) * 0.025;
     } else {
-      y = Math.abs(Math.sin(g.phase * 3.1)) * 0.14;
-      tilt = Math.sin(g.phase * 3.1) * 0.04;
+      // Genderuwo — heavy two-step lumbering stomp with shoulder roll & thud squash
+      const stepRate = isMoving ? (isChasing ? 4.4 : 3.2) : 1.6;
+      const step = Math.sin(g.phase * stepRate);
+      const stomp = Math.abs(step);
+      y = isMoving ? stomp * (isChasing ? 0.24 : 0.16) : Math.sin(g.phase * 1.6) * 0.04;
+      pitch = isMoving ? (isChasing ? 0.18 : 0.09) + stomp * 0.05 : 0.03;
+      roll = step * (isChasing ? 0.13 : 0.085);
+      yawTwist = step * (isChasing ? 0.10 : 0.06);
+      sy = isMoving ? 0.94 + stomp * 0.09 : 1 + Math.sin(g.phase * 1.8) * 0.025;
+      sx = 1 / Math.sqrt(sy);
     }
+
     g.mesh.position.set(g.x, y, g.z);
-    g.mesh.rotation.set(tilt, g.yaw, 0);
+    g.mesh.rotation.set(pitch, g.yaw + yawTwist, roll);
+    g.mesh.scale.set(sx, sy, sx);
 
     // Hit player
     if (dist < (p.onMotor ? 2.1 : 1.55) && g.cd <= 0 && !p.inSafe) {
