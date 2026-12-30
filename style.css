@@ -80,34 +80,97 @@ input, select, textarea {
   inset: 0;
   pointer-events: none;
   z-index: 6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  overflow: hidden;
   opacity: 0;
-  background: rgba(12, 0, 0, 0.72);
-  transition: opacity 0.06s linear;
+  transition: opacity 0.09s ease-out;
 }
 
-#jumpscare-face {
-  width: min(72vw, 440px);
-  height: min(72vh, 440px);
-  border-radius: 50%;
+#jumpscare-layer .scare-vignette {
+  position: absolute;
+  inset: 0;
   background:
-    radial-gradient(circle at 36% 42%, #ff2a2a 0 6%, #000 7% 13%, transparent 14%),
-    radial-gradient(circle at 64% 42%, #ff2a2a 0 6%, #000 7% 13%, transparent 14%),
-    radial-gradient(ellipse at 50% 70%, #000 0 20%, #440000 22% 28%, transparent 30%),
-    radial-gradient(circle at 50% 48%, #d7d2c8 0 42%, #3a322d 68%, transparent 72%);
-  filter: contrast(1.4) drop-shadow(0 0 45px rgba(255, 0, 0, 0.6));
-  transform: scale(0.8);
+    radial-gradient(circle at 50% 48%, transparent 18%, rgba(60, 0, 0, 0.55) 58%, rgba(12, 0, 0, 0.96) 100%);
+  box-shadow: inset 0 0 110px 28px rgba(180, 0, 0, 0.55), inset 0 0 18px 4px rgba(255, 40, 40, 0.45);
+}
+
+#jumpscare-layer .scare-scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.07) 0px,
+    rgba(255, 255, 255, 0.07) 1px,
+    rgba(0, 0, 0, 0.24) 2px,
+    rgba(0, 0, 0, 0.24) 4px
+  );
+  mix-blend-mode: overlay;
+  opacity: 0.72;
+}
+
+#jumpscare-layer .scare-glitch {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(255, 0, 40, 0.28) 0%, transparent 14%, transparent 86%, rgba(0, 230, 255, 0.22) 100%),
+    linear-gradient(to bottom, transparent 0 18%, rgba(255, 255, 255, 0.14) 18% 19%, transparent 19% 62%, rgba(200, 0, 0, 0.26) 62% 66%, transparent 66% 100%);
+  opacity: 0;
+}
+
+#jumpscare-layer .scare-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 240, 235, 0.92), rgba(165, 0, 0, 0.75) 65%, rgba(0, 0, 0, 0.95));
+  opacity: 0;
 }
 
 #jumpscare-layer.active {
   opacity: 1;
 }
 
-#jumpscare-layer.active #jumpscare-face {
-  transform: scale(1.12);
-  transition: transform 0.12s cubic-bezier(.1,.9,.2,1);
+#jumpscare-layer.active .scare-flash {
+  animation: scareFlash 0.24s steps(3, end) forwards;
+}
+
+#jumpscare-layer.active .scare-glitch {
+  animation: scareGlitch 0.45s steps(4, end) infinite;
+  opacity: 0.95;
+}
+
+#jumpscare-layer.active .scare-scanlines {
+  animation: scareJitter 0.11s steps(2, end) infinite;
+}
+
+#jumpscare-layer.reduce-scare.active .scare-flash {
+  animation: none;
+  opacity: 0.22;
+}
+
+#jumpscare-layer.reduce-scare.active .scare-glitch,
+#jumpscare-layer.reduce-scare.active .scare-scanlines {
+  animation: none;
+  opacity: 0.35;
+}
+
+@keyframes scareFlash {
+  0% { opacity: 0.9; }
+  28% { opacity: 0.18; }
+  52% { opacity: 0.65; }
+  100% { opacity: 0; }
+}
+
+@keyframes scareGlitch {
+  0% { transform: translate(0, 0) skewX(0deg); }
+  20% { transform: translate(-10px, 4px) skewX(-2deg); }
+  40% { transform: translate(12px, -6px) skewX(2.5deg); }
+  60% { transform: translate(-6px, 2px) skewX(-1deg); }
+  80% { transform: translate(8px, -2px) skewX(1.5deg); }
+  100% { transform: translate(0, 0) skewX(0deg); }
+}
+
+@keyframes scareJitter {
+  0% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+  100% { transform: translateY(-2px); }
 }
 
 #crosshair {

@@ -42,6 +42,9 @@ const col = new SpatialCollision(16);
 
 // ---------- Three.js Setup ----------
 let renderer, scene, camera, flashlight, flashTarget, hemiLight, moonLight;
+let scareRig, scareLight;
+const scareClones = new Map();
+const BASE_FOV = 68;
 let tex, worldData;
 try {
   const preset = GRAPHICS_PRESETS[settings.quality] || GRAPHICS_PRESETS.medium;
@@ -61,9 +64,17 @@ try {
   scene.background = new THREE.Color(0x06090f);
   scene.fog = new THREE.FogExp2(0x06090f, preset.fogDensity);
 
-  camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.12, 165);
+  camera = new THREE.PerspectiveCamera(BASE_FOV, window.innerWidth / window.innerHeight, 0.12, 165);
   camera.rotation.order = 'YXZ';
   scene.add(camera);
+
+  // Camera-space 3D jumpscare rig (DreadOut/Outlast style close-up lunge)
+  scareRig = new THREE.Group();
+  scareRig.visible = false;
+  scareLight = new THREE.PointLight(0xff4238, 0, 5.2, 1.5);
+  scareLight.position.set(0.18, 0.25, -0.35);
+  scareRig.add(scareLight);
+  camera.add(scareRig);
 
   // Subtle moonlight + ambient fill so silhouettes read cleanly
   hemiLight = new THREE.HemisphereLight(0x52658a, 0x161c14, 0.72);
@@ -162,6 +173,11 @@ const state = {
   shake: 0,
   damageFlash: 0,
   scareTimer: 0,
+  scareDuration: 0.56,
+  scareType: 'kunti',
+  scareFromHit: false,
+  fovPunch: 0,
+  rollPunch: 0,
   stepAccum: 0,
   flickerPhase: 0,
   jumpscares: 0,
@@ -231,12 +247,114 @@ function updateJimatChips() {
     .join('');
 }
 
+function getScareClone(ghostType) {
+  if (scareClones.has(ghostType)) return scareClones.get(ghostType);
+  const srcGhost = ghosts.find((g) => g.type === ghostType) || ghosts[0];
+  if (!srcGhost || !srcGhost.mesh || !scareRig) return null;
+  const clone = srcGhost.mesh.clone(true);
+  clone.position.set(0, 0, 0);
+  clone.rotation.set(0, 0, 0);
+  scareClones.set(ghostType, clone);
+  scareRig.add(clone);
+  return clone;
+}
+
+function hideJumpscare() {
+  jumpscareLayer.classList.remove('active');
+  if (scareRig) scareRig.visible = false;
+  if (scareLight) scareLight.intensity = 0;
+  for (const m of scareClones.values()) m.visible = false;
+}
+
+function triggerJumpscare(ghostType = 'kunti', isLethal = false) {
+  const dur = settings.reduceScare ? (isLethal ? 0.38 : 0.26) : (isLethal ? 0.82 : 0.56);
+  state.scareType = ghostType;
+  state.scareDuration = dur;
+  state.scareTimer = dur;
+  state.damageFlash = isLethal ? 1.0 : 0.88;
+  state.shake = Math.max(state.shake, settings.reduceScare ? 0.4 : (isLethal ? 1.15 : 0.92));
+  state.fovPunch = settings.reduceScare ? 6 : (isLethal ? 17 : 13);
+  state.rollPunch = (Math.random() < 0.5 ? -1 : 1) * (settings.reduceScare ? 0.04 : 0.14);
+
+  jumpscareLayer.classList.toggle('reduce-scare', Boolean(settings.reduceScare));
+  // Restart CSS animations cleanly on rapid hits
+  jumpscareLayer.classList.remove('active');
+  void jumpscareLayer.offsetWidth;
+  jumpscareLayer.classList.add('active');
+
+  if (scareRig) {
+    for (const m of scareClones.values()) m.visible = false;
+    const mesh = getScareClone(ghostType);
+    if (mesh) {
+      mesh.visible = true;
+      scareRig.visible = true;
+    }
+  }
+  audio.playScream(settings.reduceScare, ghostType);
+}
+
+function updateJumpscareRig(dt) {
+  if (state.scareTimer > 0) {
+    state.scareTimer = Math.max(0, state.scareTimer - dt);
+    const p = 1 - state.scareTimer / Math.max(0.001, state.scareDuration);
+    const mesh = scareClones.get(state.scareType);
+    if (mesh && scareRig.visible) {
+      const easeOut = 1 - Math.pow(1 - Math.min(1, p * 2.4), 3);
+      const startZ = settings.reduceScare ? -2.2 : -1.85;
+      const endZ = settings.reduceScare ? -1.35 : -0.82;
+      const jitter = settings.reduceScare ? 0.012 : 0.045 * (1 - p * 0.45);
+      const yBase = state.scareType === 'genderuwo' ? -2.18 : state.scareType === 'kunti' ? -1.56 : -1.52;
+      mesh.position.set(
+        (Math.random() - 0.5) * jitter * 1.8,
+        yBase + (Math.random() - 0.5) * jitter,
+        startZ + (endZ - startZ) * easeOut + (Math.random() - 0.5) * jitter * 0.9
+      );
+      mesh.rotation.set(
+        (Math.random() - 0.5) * jitter * 2.2,
+        (Math.random() - 0.5) * jitter * 3.0,
+        (Math.random() - 0.5) * (settings.reduceScare ? 0.03 : 0.14)
+      );
+      // Strobe harsh close-up light onto the real 3D ghost face
+      if (settings.reduceScare) {
+        scareLight.color.setHex(0xd8b8b8);
+        scareLight.intensity = 10 * (1 - p * 0.5);
+      } else {
+        const strobe = Math.sin(p * Math.PI * 16) > -0.15 ? 1 : 0.35;
+        scareLight.color.setHex(Math.sin(p * Math.PI * 12) > 0.35 ? 0xffe4dc : 0xff2b22);
+        scareLight.intensity = (24 + 14 * strobe) * (1 - p * 0.35);
+      }
+    }
+    if (state.scareTimer <= 0) hideJumpscare();
+  }
+
+  // Smooth FOV punch + camera roll recovery
+  if (Math.abs(state.fovPunch) > 0.05) {
+    state.fovPunch *= Math.exp(-dt * 9.5);
+    camera.fov = BASE_FOV + state.fovPunch;
+    camera.updateProjectionMatrix();
+  } else if (camera.fov !== BASE_FOV) {
+    state.fovPunch = 0;
+    camera.fov = BASE_FOV;
+    camera.updateProjectionMatrix();
+  }
+
+  if (Math.abs(state.rollPunch) > 0.001) {
+    state.rollPunch *= Math.exp(-dt * 10.5);
+  } else {
+    state.rollPunch = 0;
+  }
+}
+
 function resetGame() {
   resetKeys();
   state.elapsed = 0;
   state.shake = 0;
   state.damageFlash = 0;
   state.scareTimer = 0;
+  state.fovPunch = 0;
+  state.rollPunch = 0;
+  state.scareFromHit = false;
+  hideJumpscare();
   state.jumpscares = 0;
   state.player.x = MOSQUE.courtyardX;
   state.player.z = MOSQUE.courtyardZ + 7;
@@ -357,13 +475,17 @@ function finishGame(won) {
   endOv.classList.remove('hidden');
 
   if (won) {
+    hideJumpscare();
     audio.playWin();
     const isBest = saveBestTime(state.elapsed);
     $('end-eyebrow').textContent = isBest ? 'REKOR BARU!' : 'SELAMAT';
     $('end-title').textContent = 'KAMPUNG TENANG';
     $('end-desc').textContent = 'Kelima jimat pusaka telah kembali ke Masjid. Malam Jumat Kliwon pun berlalu.';
   } else {
-    audio.playScream(settings.reduceScare);
+    if (!state.scareFromHit) {
+      triggerJumpscare(state.scareType || 'kunti', true);
+    }
+    state.scareFromHit = false;
     $('end-eyebrow').textContent = 'TERTANGKAP';
     $('end-title').textContent = 'GAME OVER';
     $('end-desc').textContent = 'Penunggu kampung berhasil menangkapmu sebelum semua jimat kembali ke Masjid.';
@@ -742,6 +864,7 @@ function updatePlayerAndMotor(dt) {
   camera.position.set(p.x + sx, eyeY + bobY + sy, p.z);
   camera.rotation.y = p.yaw;
   camera.rotation.x = p.pitch;
+  camera.rotation.z = state.rollPunch;
 
   // Flashlight follows camera (or motor headlight)
   camera.getWorldDirection(tmpFwd);
@@ -920,12 +1043,9 @@ function updateGhosts(dt) {
       g.stateTimer = 2.0;
       const dmg = p.onMotor ? Math.round(g.cfg.damage * 0.65) : g.cfg.damage;
       p.hp = Math.max(0, p.hp - dmg);
-      state.damageFlash = 1.0;
-      state.shake = 0.75;
-      state.scareTimer = settings.reduceScare ? 0.2 : 0.42;
       state.jumpscares += 1;
-      jumpscareLayer.classList.add('active');
-      audio.playScream(settings.reduceScare);
+      state.scareFromHit = true;
+      triggerJumpscare(g.type, p.hp <= 0);
       showToast(`${g.cfg.label} menyerang! (-${dmg} Nyawa)`, true, 2.2);
       if (p.hp <= 0) {
         finishGame(false);
@@ -1114,10 +1234,7 @@ function loop(now) {
     state.damageFlash = Math.max(0, state.damageFlash - dt * 2.4);
     damageFlash.style.opacity = String(state.damageFlash * 0.72);
   }
-  if (state.scareTimer > 0) {
-    state.scareTimer -= dt;
-    if (state.scareTimer <= 0) jumpscareLayer.classList.remove('active');
-  }
+  updateJumpscareRig(dt);
 
   if (state.mode === 'playing') {
     state.elapsed += dt;
@@ -1411,6 +1528,9 @@ preloadSketchfabAssets(ACTIVE_GLB_KEYS).then((res) => {
         g.mesh.add(glbMesh);
       }
     }
+    // Clear cached procedural scare clones so jumpscare uses the real Mint.gg GLB models
+    for (const m of scareClones.values()) scareRig.remove(m);
+    scareClones.clear();
     const motorGlb = instantiateAsset('motor', 1.35);
     if (motorGlb && motorMesh) {
       // Keep headlight cone/glow if present; replace body meshes with GLB

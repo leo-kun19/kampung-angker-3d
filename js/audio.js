@@ -282,24 +282,93 @@ export class AudioManager {
     o.stop(t + 0.92);
   }
 
-  playScream(reduceScare = false) {
+  playScream(reduceScare = false, ghostType = 'kunti') {
     if (!this.initialized) return;
     const t = this.ctx.currentTime;
+    const vol = reduceScare ? 0.42 : 1.0;
+
+    // 1. Sub-bass impact slam (chest thump)
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(140, t);
+    sub.frequency.exponentialRampToValueAtTime(30, t + 0.42);
+    subG.gain.setValueAtTime(0.45 * vol, t);
+    subG.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
+    sub.connect(subG);
+    subG.connect(this.sfxGain);
+    sub.start(t);
+    sub.stop(t + 0.55);
+
+    // 2. Dissonant horror string/horn stab (tritone + minor 2nd)
+    const chord = ghostType === 'genderuwo'
+      ? [98, 104, 138.6]
+      : ghostType === 'pocong'
+        ? [233, 247, 330]
+        : [587, 622, 830];
+    chord.forEach((freq, idx) => {
+      const o = this.ctx.createOscillator();
+      const f = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      o.type = idx === 0 ? 'sawtooth' : 'triangle';
+      o.frequency.setValueAtTime(freq, t);
+      o.frequency.exponentialRampToValueAtTime(freq * (ghostType === 'kunti' ? 1.18 : 0.72), t + 0.55);
+      f.type = ghostType === 'genderuwo' ? 'lowpass' : 'bandpass';
+      f.frequency.setValueAtTime(ghostType === 'genderuwo' ? 420 : 1250 + idx * 320, t);
+      f.Q.value = ghostType === 'genderuwo' ? 1.8 : 3.2;
+      g.gain.setValueAtTime(0.11 * vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+      o.connect(f);
+      f.connect(g);
+      g.connect(this.sfxGain);
+      o.start(t);
+      o.stop(t + 0.66);
+    });
+
+    // 3. Ghost-specific shriek / raspy breath layer
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
-    const f = this.ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.setValueAtTime(1400, t);
-    f.frequency.exponentialRampToValueAtTime(420, t + 0.55);
-    f.Q.value = 2.5;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(reduceScare ? 0.14 : 0.34, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
-    src.connect(f);
-    f.connect(g);
-    g.connect(this.sfxGain);
+    const nf = this.ctx.createBiquadFilter();
+    nf.type = 'bandpass';
+    if (ghostType === 'kunti') {
+      nf.frequency.setValueAtTime(1950, t);
+      nf.frequency.exponentialRampToValueAtTime(2600, t + 0.14);
+      nf.frequency.exponentialRampToValueAtTime(760, t + 0.68);
+      nf.Q.value = 3.8;
+    } else if (ghostType === 'genderuwo') {
+      nf.frequency.setValueAtTime(520, t);
+      nf.frequency.exponentialRampToValueAtTime(160, t + 0.58);
+      nf.Q.value = 1.6;
+    } else {
+      nf.frequency.setValueAtTime(980, t);
+      nf.frequency.exponentialRampToValueAtTime(340, t + 0.52);
+      nf.Q.value = 2.4;
+    }
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.32 * vol, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    src.connect(nf);
+    nf.connect(ng);
+    ng.connect(this.sfxGain);
     src.start(t);
-    src.stop(t + 0.65);
+    src.stop(t + 0.74);
+
+    // 4. Short VHS/camera static interference crack
+    if (!reduceScare) {
+      const crack = this.ctx.createBufferSource();
+      crack.buffer = this.noiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 2600;
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(0.18 * vol, t);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      crack.connect(hp);
+      hp.connect(cg);
+      cg.connect(this.sfxGain);
+      crack.start(t);
+      crack.stop(t + 0.18);
+    }
   }
 
   playCrash() {
