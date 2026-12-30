@@ -310,12 +310,34 @@ let lookActiveId = null;
 let lookLastX = 0;
 let lookLastY = 0;
 let touchSprint = false;
+let pointerLockSkipUntil = 0;
+
+function requestPointerLockSafe() {
+  if (isTouch || !canvas || !canvas.requestPointerLock) return;
+  if (document.pointerLockElement === canvas) return;
+  try {
+    const res = canvas.requestPointerLock();
+    if (res && typeof res.catch === 'function') res.catch(() => {});
+  } catch { /* drag fallback works */ }
+}
+
+function syncViewportSize(force = false) {
+  if (!renderer || !camera) return;
+  if (!force && isTouch && state.mode === 'reciting') return;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
 
 function resetKeys() {
   keys.clear();
   isDragging = false;
   joyX = 0;
   joyY = 0;
+  joyActiveId = null;
+  lookActiveId = null;
   touchSprint = false;
   $('joy-thumb').style.transform = 'translate(0,0)';
   $('t-sprint').classList.remove('active');
@@ -513,11 +535,15 @@ function buildTasbihAssets() {
   });
 
   tasbihRig = new THREE.Group();
-  tasbihRig.position.set(0.30, -0.25, -0.50);
+  tasbihRig.position.set(0.26, -0.23, -0.52);
   tasbihRig.rotation.set(-0.35, -0.5, 0.2);
 
   const beadGeo = new THREE.SphereGeometry(0.015, 8, 6);
   const imamGeo = new THREE.SphereGeometry(0.021, 10, 8);
+
+  const cordRing = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.004, 6, 24), tasbihGoldMat);
+  cordRing.scale.set(0.85, 1.2, 1);
+  tasbihRig.add(cordRing);
 
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
@@ -582,8 +608,8 @@ function triggerTasbihWave(x, z) {
   }
   if (tasbihWaveDome) {
     tasbihWaveDome.position.set(x, 1.0, z);
-    tasbihWaveDome.scale.setScalar(1);
-    tasbihWaveDome.material.opacity = 0.35;
+    tasbihWaveDome.scale.setScalar(2.2);
+    tasbihWaveDome.material.opacity = 0.14;
     tasbihWaveDome.visible = true;
   }
   if (tasbihLight) {
@@ -606,7 +632,7 @@ function updateTasbihVisuals(dt) {
     tasbihRig.visible = showRig;
     if (showRig) {
       const now = performance.now() * 0.001;
-      tasbihRig.position.y = -0.25 + Math.sin(now * 1.7) * 0.006;
+      tasbihRig.position.y = -0.23 + Math.sin(now * 1.7) * 0.006;
       tasbihRig.rotation.z = 0.2 + Math.sin(now * 1.1) * 0.035;
       let glow = 0.55;
       if (t.shieldTimer > 0) glow = 0.85 + Math.sin(now * 9) * 0.35;
@@ -629,8 +655,8 @@ function updateTasbihVisuals(dt) {
       tasbihWaveRing.visible = t.waveTimer > 0;
     }
     if (tasbihWaveDome) {
-      tasbihWaveDome.scale.setScalar(sc * 0.85);
-      tasbihWaveDome.material.opacity = Math.max(0, 0.35 * (1 - k));
+      tasbihWaveDome.scale.setScalar(2.2 + (TASBIH_CFG.range * 0.85 - 2.2) * k);
+      tasbihWaveDome.material.opacity = Math.max(0, 0.14 * (1 - k));
       tasbihWaveDome.visible = t.waveTimer > 0;
     }
     if (tasbihLight) tasbihLight.intensity = Math.max(0, 12 * (1 - k));
@@ -798,10 +824,37 @@ function closeTasbihModal(resumePlaying = true) {
     t.pendingClose = null;
   }
   stopTasbihMic();
+  const inp = $('tasbih-input');
+  if (inp) inp.blur();
   const ov = $('tasbih-overlay');
+  const active = document.activeElement;
+  if (active && typeof active.blur === 'function' && (!ov || ov.contains(active) || active === inp)) {
+    active.blur();
+  }
   if (ov) ov.classList.add('hidden');
+  resetKeys();
+  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
   if (resumePlaying && state.mode === 'reciting') {
     state.mode = 'playing';
+    if (!Number.isFinite(state.player.yaw)) state.player.yaw = Math.PI;
+    if (!Number.isFinite(state.player.pitch)) state.player.pitch = -0.02;
+    if (camera) camera.rotation.order = 'YXZ';
+    syncViewportSize(true);
+    setTimeout(() => {
+      if (state.mode !== 'reciting') {
+        window.scrollTo(0, 0);
+        syncViewportSize(true);
+      }
+    }, 140);
+    setTimeout(() => {
+      if (state.mode !== 'reciting') {
+        window.scrollTo(0, 0);
+        syncViewportSize(true);
+      }
+    }, 380);
+    requestPointerLockSafe();
   }
 }
 
@@ -921,6 +974,8 @@ function stopTasbihMic() {
 
 function triggerTasbihSuccess(refLabel) {
   const t = state.tasbih;
+  const inp = $('tasbih-input');
+  if (inp && document.activeElement === inp) inp.blur();
   stopTasbihMic();
   audio.playTasbihSuccess();
 
@@ -985,6 +1040,8 @@ function triggerTasbihSuccess(refLabel) {
 
 function triggerTasbihFail(reason) {
   const t = state.tasbih;
+  const inp = $('tasbih-input');
+  if (inp && document.activeElement === inp) inp.blur();
   stopTasbihMic();
   audio.playTasbihFail();
 
@@ -1045,9 +1102,7 @@ function startGame() {
   hud.classList.remove('hidden');
   crosshair.classList.toggle('hidden', isTouch);
   showToast('Cari 5 jimat! Motor ada di jalan timur masjid (tekan E).', false, 4.2);
-  if (!isTouch && canvas.requestPointerLock) {
-    try { canvas.requestPointerLock(); } catch { /* drag fallback works */ }
-  }
+  requestPointerLockSafe();
 }
 
 function togglePause(fromTitle = false) {
@@ -1077,9 +1132,7 @@ function togglePause(fromTitle = false) {
     }
     state.mode = 'playing';
     audio.resume();
-    if (!isTouch && canvas.requestPointerLock) {
-      try { canvas.requestPointerLock(); } catch { /* ignore */ }
-    }
+    requestPointerLockSafe();
   }
 }
 
@@ -1166,11 +1219,22 @@ function unstuckMotor() {
 }
 
 // ---------- Events ----------
-window.addEventListener('resize', () => {
-  if (!renderer || !camera) return;
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+window.addEventListener('resize', () => syncViewportSize(false));
+window.addEventListener('orientationchange', () => setTimeout(() => syncViewportSize(true), 150));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    if (state.mode !== 'reciting') {
+      window.scrollTo(0, 0);
+      syncViewportSize(true);
+    }
+  });
+}
+
+document.addEventListener('pointerlockchange', () => {
+  isDragging = false;
+  if (document.pointerLockElement === canvas) {
+    pointerLockSkipUntil = performance.now() + 90;
+  }
 });
 
 window.addEventListener('blur', resetKeys);
@@ -1218,7 +1282,7 @@ window.addEventListener('keyup', (e) => {
 
 // Pointer Lock + Drag-to-look fallback
 canvas.addEventListener('contextmenu', (e) => {
-  if (state.mode === 'playing') e.preventDefault();
+  if (state.mode === 'playing' || state.mode === 'reciting') e.preventDefault();
 });
 
 canvas.addEventListener('mousedown', (e) => {
@@ -1232,6 +1296,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement === canvas) {
     if (e.button === 0) toggleLight();
   } else {
+    if (e.button === 0) requestPointerLockSafe();
     isDragging = true;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
@@ -1246,16 +1311,21 @@ window.addEventListener('mousemove', (e) => {
   let dx = 0;
   let dy = 0;
   if (document.pointerLockElement === canvas) {
-    dx = e.movementX;
-    dy = e.movementY;
+    if (performance.now() < pointerLockSkipUntil && (Math.abs(e.movementX || 0) > 120 || Math.abs(e.movementY || 0) > 120)) return;
+    dx = Number(e.movementX) || 0;
+    dy = Number(e.movementY) || 0;
   } else if (isDragging) {
-    dx = e.clientX - lastPointerX;
-    dy = e.clientY - lastPointerY;
+    dx = Number(e.clientX - lastPointerX) || 0;
+    dy = Number(e.clientY - lastPointerY) || 0;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
   } else {
     return;
   }
+  dx = Math.max(-140, Math.min(140, dx));
+  dy = Math.max(-140, Math.min(140, dy));
+  if (!Number.isFinite(state.player.yaw)) state.player.yaw = Math.PI;
+  if (!Number.isFinite(state.player.pitch)) state.player.pitch = -0.02;
   state.player.yaw -= dx * sens;
   state.player.pitch = Math.max(-1.05, Math.min(1.05, state.player.pitch - dy * sens));
 });
@@ -1264,6 +1334,7 @@ window.addEventListener('mousemove', (e) => {
 const joyZone = $('joy-zone');
 const joyThumb = $('joy-thumb');
 joyZone.addEventListener('touchstart', (e) => {
+  if (state.mode !== 'playing') return;
   const t = e.changedTouches[0];
   joyActiveId = t.identifier;
   updateJoy(t);
@@ -1305,6 +1376,7 @@ function updateJoy(t) {
 
 const lookZone = $('touch-look-zone');
 lookZone.addEventListener('touchstart', (e) => {
+  if (state.mode !== 'playing') return;
   const t = e.changedTouches[0];
   lookActiveId = t.identifier;
   lookLastX = t.clientX;
@@ -1314,10 +1386,14 @@ lookZone.addEventListener('touchmove', (e) => {
   if (state.mode !== 'playing') return;
   for (const t of e.changedTouches) {
     if (t.identifier === lookActiveId) {
-      const dx = t.clientX - lookLastX;
-      const dy = t.clientY - lookLastY;
+      const rawDx = t.clientX - lookLastX;
+      const rawDy = t.clientY - lookLastY;
+      const dx = Number.isFinite(rawDx) ? Math.max(-120, Math.min(120, rawDx)) : 0;
+      const dy = Number.isFinite(rawDy) ? Math.max(-120, Math.min(120, rawDy)) : 0;
       lookLastX = t.clientX;
       lookLastY = t.clientY;
+      if (!Number.isFinite(state.player.yaw)) state.player.yaw = Math.PI;
+      if (!Number.isFinite(state.player.pitch)) state.player.pitch = -0.02;
       const sens = 0.0052 * settings.sensitivity;
       state.player.yaw -= dx * sens;
       state.player.pitch = Math.max(-0.9, Math.min(0.9, state.player.pitch - dy * sens));
@@ -1990,6 +2066,9 @@ function updateHUD(force = false) {
   if (nearMotor) {
     promptPill.textContent = isTouch ? 'Tap MOTOR untuk naik' : 'Tekan [E] untuk naik motor';
     promptPill.classList.remove('hidden');
+  } else if (!isTouch && state.mode === 'playing' && document.pointerLockElement !== canvas && Boolean(canvas.requestPointerLock)) {
+    promptPill.textContent = 'Klik layar untuk kunci kamera mouse (atau drag)';
+    promptPill.classList.remove('hidden');
   } else {
     promptPill.classList.add('hidden');
   }
@@ -2184,7 +2263,20 @@ window.__GAME_DEBUG__ = () => ({
     hp: state.player.hp,
     got: state.player.got,
     inSafe: state.player.inSafe,
+    yaw: +state.player.yaw.toFixed(4),
+    pitch: +state.player.pitch.toFixed(4),
   },
+  camera: {
+    x: +camera.position.x.toFixed(2),
+    y: +camera.position.y.toFixed(2),
+    z: +camera.position.z.toFixed(2),
+    rx: +camera.rotation.x.toFixed(4),
+    ry: +camera.rotation.y.toFixed(4),
+    rz: +camera.rotation.z.toFixed(4),
+    fov: camera.fov,
+    aspect: +camera.aspect.toFixed(4),
+  },
+  pointerLocked: document.pointerLockElement === canvas,
   tasbih: {
     cooldown: state.tasbih.cooldown,
     shieldTimer: state.tasbih.shieldTimer,
