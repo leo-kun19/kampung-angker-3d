@@ -7,7 +7,7 @@ import {
 } from './config.js';
 import { SpatialCollision } from './collision.js';
 import { createTextures } from './textures.js';
-import { AudioManager } from './audio.js';
+import { AudioManager } from './audio.js?v=20261230-3';
 import { createGhostMesh, createMotorMesh, createJimatMesh } from './entities.js';
 import { buildWorld } from './world.js';
 import { preloadSketchfabAssets, instantiateAsset } from './assets.js';
