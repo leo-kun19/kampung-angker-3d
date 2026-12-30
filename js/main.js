@@ -11,7 +11,7 @@ import { AudioManager } from './audio.js?v=20261230-3';
 import { createGhostMesh, createMotorMesh, createJimatMesh } from './entities.js';
 import { buildWorld } from './world.js?v=20261230-5';
 import { preloadSketchfabAssets, instantiateAsset } from './assets.js';
-import { autoRigGhost, updateGhostRig } from './autorig.js?v=20261230-5';
+import { autoRigGhost, updateGhostRig } from './autorig.js?v=20261230-6';
 import { MultiplayerClient, ROLES } from './multiplayer.js';
 
 // ---------- DOM ----------
@@ -1678,10 +1678,11 @@ preloadSketchfabAssets(ACTIVE_GLB_KEYS).then((res) => {
       const targetH = g.type === 'genderuwo' ? 2.8 : g.type === 'kunti' ? 2.05 : 1.9;
       const glbMesh = instantiateAsset(g.type, targetH);
       if (glbMesh) {
-        const rig = autoRigGhost(glbMesh, g.type);
-        g.rig = rig;
         g.mesh.clear();
         g.mesh.add(glbMesh);
+        g.mesh.updateMatrixWorld(true);
+        const rig = autoRigGhost(glbMesh, g.type);
+        g.rig = rig;
       }
     }
     const riggedCount = ghosts.filter((g) => Boolean(g.rig)).length;

@@ -198,24 +198,26 @@ export function autoRigGhost(root, ghostType) {
   skinned.scale.copy(targetMesh.scale);
   skinned.castShadow = false;
   skinned.receiveShadow = true;
-  skinned.frustumCulled = true;
-
-  // Add root bone under skinned mesh and bind skeleton
-  skinned.add(bones.list[0]);
-  const skeleton = new THREE.Skeleton(bones.list);
-  skinned.bind(skeleton);
-
-  // Generous bounding sphere so animated limbs never get falsely frustum-culled
-  geo.computeBoundingSphere();
-  if (geo.boundingSphere) {
-    skinned.boundingSphere = geo.boundingSphere.clone();
-    skinned.boundingSphere.radius *= 1.4;
-  }
+  // js/main.js performs sphere frustum culling on the parent ghost group
+  skinned.frustumCulled = false;
 
   const parent = targetMesh.parent;
   if (parent) {
     parent.remove(targetMesh);
     parent.add(skinned);
+  }
+
+  // Add root bone under skinned mesh, update world matrices so bindMatrix & boneInverses are exact!
+  skinned.add(bones.list[0]);
+  root.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(bones.list);
+  skinned.bind(skeleton);
+
+  // Generous bounding sphere for raycasting/helpers
+  geo.computeBoundingSphere();
+  if (geo.boundingSphere) {
+    skinned.boundingSphere = geo.boundingSphere.clone();
+    skinned.boundingSphere.radius *= 1.4;
   }
 
   const rig = {
