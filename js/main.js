@@ -775,11 +775,11 @@ function setTasbihMode(mode) {
       btn.type = 'button';
       btn.className = 'tasbih-choice';
       const ar = document.createElement('span');
-      ar.className = 'choice-ar';
+      ar.className = 'choice-arabic';
       ar.dir = 'rtl';
       ar.textContent = choice.arabic;
       const lat = document.createElement('span');
-      lat.className = 'choice-lat';
+      lat.className = 'choice-latin';
       lat.textContent = `${choice.ref} — ${choice.latin}`;
       btn.appendChild(ar);
       btn.appendChild(lat);
@@ -1079,6 +1079,20 @@ function applyGraphicsSettings() {
   renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
+const ICON_VOL_ON = '<svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+const ICON_VOL_OFF = '<svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
+
+function syncSettingsReadouts() {
+  const vs = $('val-sens');
+  const vm = $('val-master');
+  const va = $('val-ambient');
+  const vx = $('val-sfx');
+  if (vs) vs.textContent = `${Number(settings.sensitivity).toFixed(1)}x`;
+  if (vm) vm.textContent = `${Math.round(settings.masterVol * 100)}%`;
+  if (va) va.textContent = `${Math.round(settings.ambientVol * 100)}%`;
+  if (vx) vx.textContent = `${Math.round(settings.sfxVol * 100)}%`;
+}
+
 function syncSettingsUI() {
   $('opt-quality').value = settings.quality;
   $('opt-sens').value = String(settings.sensitivity);
@@ -1086,7 +1100,15 @@ function syncSettingsUI() {
   $('opt-ambient').value = String(settings.ambientVol);
   $('opt-sfx').value = String(settings.sfxVol);
   $('opt-reduce-scare').checked = !!settings.reduceScare;
-  $('btn-mute').textContent = settings.muted ? '🔇' : '🔊';
+  syncSettingsReadouts();
+  const muteBtn = $('btn-mute');
+  if (muteBtn) {
+    const isMuted = !!settings.muted;
+    muteBtn.classList.toggle('is-muted', isMuted);
+    muteBtn.innerHTML = isMuted ? ICON_VOL_OFF : ICON_VOL_ON;
+    muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+    muteBtn.title = isMuted ? 'Nyalakan Audio (M)' : 'Bisukan Audio (M)';
+  }
   const best = loadBestTime();
   $('best-time-title').textContent = best !== null ? `Rekor Waktu Terbaik: ${formatTime(best)}` : '';
 }
@@ -1449,21 +1471,25 @@ $('opt-quality').addEventListener('change', (e) => {
 $('opt-sens').addEventListener('input', (e) => {
   settings.sensitivity = Number(e.target.value);
   saveSettings(settings);
+  syncSettingsReadouts();
 });
 $('opt-master').addEventListener('input', (e) => {
   settings.masterVol = Number(e.target.value);
   saveSettings(settings);
   audio.applySettings(settings);
+  syncSettingsReadouts();
 });
 $('opt-ambient').addEventListener('input', (e) => {
   settings.ambientVol = Number(e.target.value);
   saveSettings(settings);
   audio.applySettings(settings);
+  syncSettingsReadouts();
 });
 $('opt-sfx').addEventListener('input', (e) => {
   settings.sfxVol = Number(e.target.value);
   saveSettings(settings);
   audio.applySettings(settings);
+  syncSettingsReadouts();
 });
 $('opt-reduce-scare').addEventListener('change', (e) => {
   settings.reduceScare = e.target.checked;
@@ -2035,23 +2061,27 @@ function updateHUD(force = false) {
   $('jimat-pill').innerHTML = `JIMAT <b>${p.got}/5</b>`;
   $('banished-pill').innerHTML = `DIUSIR <b>${state.banished}</b>`;
   const tasbihPill = $('tasbih-pill');
+  const tasbihPillText = $('tasbih-pill-text') || tasbihPill;
   const tTasbih = $('t-tasbih');
+  const tTasbihLabel = tTasbih.querySelector('.t-label') || tTasbih;
   if (state.tasbih.shieldTimer > 0) {
-    tasbihPill.textContent = `📿 PERISAI ${Math.ceil(state.tasbih.shieldTimer)}d`;
+    const secs = Math.ceil(state.tasbih.shieldTimer);
+    tasbihPillText.textContent = `PERISAI ${secs}d`;
     tasbihPill.classList.add('shield');
     tasbihPill.classList.remove('cooldown');
-    tTasbih.textContent = `📿 ${Math.ceil(state.tasbih.shieldTimer)}d`;
+    tTasbihLabel.textContent = `${secs}d`;
     tTasbih.classList.remove('cooldown');
   } else if (state.tasbih.cooldown > 0) {
-    tasbihPill.textContent = `📿 ${Math.ceil(state.tasbih.cooldown)}d`;
+    const secs = Math.ceil(state.tasbih.cooldown);
+    tasbihPillText.textContent = `COOLDOWN ${secs}d`;
     tasbihPill.classList.remove('shield');
     tasbihPill.classList.add('cooldown');
-    tTasbih.textContent = `📿 ${Math.ceil(state.tasbih.cooldown)}d`;
+    tTasbihLabel.textContent = `${secs}d`;
     tTasbih.classList.add('cooldown');
   } else {
-    tasbihPill.textContent = isTouch ? '📿 TASBIH SIAP' : '📿 TASBIH [Q]';
+    tasbihPillText.textContent = isTouch ? 'TASBIH SIAP' : 'TASBIH [Q]';
     tasbihPill.classList.remove('shield', 'cooldown');
-    tTasbih.textContent = '📿 TASBIH';
+    tTasbihLabel.textContent = 'TASBIH';
     tTasbih.classList.remove('cooldown');
   }
   $('mode-pill').textContent = p.onMotor ? 'MOTOR' : 'JALAN KAKI';

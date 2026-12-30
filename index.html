@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cinzel:wght@600;800&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=20261230-8" />
+  <link rel="stylesheet" href="./style.css?v=20261230-10" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
@@ -70,7 +70,7 @@
         <span id="mode-pill" class="pill mode">JALAN KAKI</span>
         <span id="timer-pill" class="pill timer">00:00</span>
         <span id="mp-pill" class="pill mp hidden">ROOM ---- • 1</span>
-        <span id="tasbih-pill" class="pill tasbih">📿 TASBIH SIAP</span>
+        <span id="tasbih-pill" class="pill tasbih" role="button" tabindex="0" title="Buka Senjata Tasbih (Q)"><svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="17.5" cy="8" r="1.5"/><circle cx="18.5" cy="14" r="1.5"/><circle cx="14.5" cy="18.5" r="1.5"/><circle cx="9.5" cy="18.5" r="1.5"/><circle cx="5.5" cy="14" r="1.5"/><circle cx="6.5" cy="8" r="1.5"/><path d="M12 20v3"/></svg><span id="tasbih-pill-text">TASBIH SIAP</span></span>
         <span id="banished-pill" class="pill banished">DIUSIR <b>0</b></span>
       </div>
       <div id="jimat-list"></div>
@@ -78,11 +78,14 @@
 
     <!-- Top-Right Minimap & Quick Buttons -->
     <div id="right-panel">
-      <canvas id="minimap" width="160" height="160"></canvas>
+      <div class="minimap-wrap">
+        <span class="minimap-north" aria-hidden="true">U</span>
+        <canvas id="minimap" width="160" height="160"></canvas>
+      </div>
       <div id="quick-btns">
-        <button id="btn-ping" class="icon-btn hidden" title="Panggil Teman (G)" aria-label="Ping teman">📣</button>
-        <button id="btn-mute" class="icon-btn" title="Bisukan / Nyalakan Audio (M)" aria-label="Toggle audio">🔊</button>
-        <button id="btn-pause" class="icon-btn" title="Jeda / Pengaturan (Esc)" aria-label="Pause">⏸</button>
+        <button id="btn-ping" type="button" class="icon-btn hidden" title="Panggil Teman (G)" aria-label="Ping teman"><svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 13v-2Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></button>
+        <button id="btn-mute" type="button" class="icon-btn" title="Bisukan Audio (M)" aria-label="Toggle audio" aria-pressed="false"><svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
+        <button id="btn-pause" type="button" class="icon-btn" title="Jeda / Pengaturan (Esc)" aria-label="Jeda"><svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
       </div>
       <div id="safe-badge" class="hidden">ZONA AMAN: MASJID</div>
     </div>
@@ -92,16 +95,14 @@
     <div id="prompt-pill" class="hidden"></div>
 
     <!-- Desktop Hint Strip -->
-    <div id="controls-strip">
-      <span><b>WASD</b> Gerak</span>
-      <span><b>Shift</b> Lari</span>
-      <span><b>Mouse</b> Kamera</span>
-      <span><b>Klik/F</b> Senter</span>
-      <span><b>E</b> Motor</span>
-      <span><b>G</b> Ping</span>
-      <span><b>R</b> Unstuck</span>
-      <span><b>Q / Klik Kanan</b> Tasbih</span>
-      <span><b>Esc</b> Jeda</span>
+    <div id="controls-strip" aria-label="Pintasan kontrol">
+      <span><kbd>WASD</kbd> Gerak</span>
+      <span><kbd>Shift</kbd> Lari</span>
+      <span><kbd>F</kbd> Senter</span>
+      <span><kbd>Q</kbd>/<kbd>RMB</kbd> Tasbih</span>
+      <span><kbd>E</kbd> Motor</span>
+      <span><kbd>R</kbd> Unstuck</span>
+      <span><kbd>Esc</kbd> Jeda</span>
     </div>
 
     <!-- Mobile Touch Controls -->
@@ -113,11 +114,11 @@
       </div>
       <div id="touch-look-zone"></div>
       <div id="touch-actions">
-        <button id="t-tasbih" class="touch-btn tasbih-btn">📿 TASBIH</button>
-        <button id="t-light" class="touch-btn">SENTER</button>
-        <button id="t-sprint" class="touch-btn">LARI</button>
-        <button id="t-motor" class="touch-btn hidden">MOTOR</button>
-        <button id="t-unstuck" class="touch-btn hidden">UNSTUCK</button>
+        <button id="t-tasbih" type="button" class="touch-btn tasbih-btn"><svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="17.5" cy="8" r="1.5"/><circle cx="18.5" cy="14" r="1.5"/><circle cx="14.5" cy="18.5" r="1.5"/><circle cx="9.5" cy="18.5" r="1.5"/><circle cx="5.5" cy="14" r="1.5"/><circle cx="6.5" cy="8" r="1.5"/><path d="M12 20v3"/></svg><span class="t-label">TASBIH</span></button>
+        <button id="t-light" type="button" class="touch-btn"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12Z"/><line x1="6" y1="6" x2="18" y2="6"/><line x1="12" y1="12" x2="12" y2="12.01"/></svg><span class="t-label">SENTER</span></button>
+        <button id="t-sprint" type="button" class="touch-btn"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span class="t-label">LARI</span></button>
+        <button id="t-motor" type="button" class="touch-btn hidden"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg><span class="t-label">MOTOR</span></button>
+        <button id="t-unstuck" type="button" class="touch-btn hidden"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span class="t-label">UNSTUCK</span></button>
       </div>
     </div>
   </div>
@@ -125,50 +126,56 @@
   <!-- Title / Start & Multiplayer Lobby -->
   <div id="title-overlay" class="overlay">
     <div class="overlay-card lobby-card">
-      <div class="eyebrow">MALAM JUMAT KLIWON • 3D CO-OP</div>
-      <h1>KAMPUNG ANGKER</h1>
-      <p class="subtitle">
-        Kumpulkan <b>5 jimat pusaka</b> sambil menghadapi <b>Pocong</b>, <b>Kuntilanak</b>, dan <b>Genderuwo</b> yang berkeliaran bebas. Gunakan <b>Senjata Tasbih</b> dengan membaca <b>Surah Al-Qur'an</b> yang benar untuk mengusir hantu!
-      </p>
+      <div class="lobby-grid">
+        <div class="lobby-main">
+          <div class="eyebrow">MALAM JUMAT KLIWON • 3D HORROR CO-OP</div>
+          <h1>KAMPUNG ANGKER</h1>
+          <p class="subtitle">
+            Kumpulkan <b>5 jimat pusaka</b> dari ancaman <b>Pocong</b>, <b>Kuntilanak</b>, dan <b>Genderuwo</b>. Aktifkan <b>Tasbih</b> dengan membaca <b>Surah Al-Qur'an</b> untuk mengusir mereka.
+          </p>
 
-      <div class="role-row">
-        <input id="player-name" type="text" maxlength="14" placeholder="Nama kamu (mis. Leo)" value="Warga" />
-        <div class="role-picker" id="role-picker">
-          <button type="button" class="role-btn active" data-role="warga">🔦 Warga</button>
-          <button type="button" class="role-btn" data-role="santri">☪ Santri</button>
-          <button type="button" class="role-btn" data-role="ojek">🏍 Ojek</button>
+          <div class="role-row">
+            <input id="player-name" type="text" maxlength="14" placeholder="Nama kamu (mis. Leo)" value="Warga" aria-label="Nama pemain" />
+            <div class="role-picker" id="role-picker" role="group" aria-label="Pilih peran">
+              <button type="button" class="role-btn active" data-role="warga"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12Z"/><line x1="6" y1="6" x2="18" y2="6"/><line x1="12" y1="12" x2="12" y2="12.01"/></svg><span>Warga</span></button>
+              <button type="button" class="role-btn" data-role="santri"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><span>Santri</span></button>
+              <button type="button" class="role-btn" data-role="ojek"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg><span>Ojek</span></button>
+            </div>
+          </div>
+
+          <div class="btn-row lobby-cta">
+            <button id="btn-start" type="button" class="btn-primary">MULAI BERMAIN</button>
+            <button id="btn-title-settings" type="button" class="btn-secondary">PENGATURAN</button>
+          </div>
+          <div id="best-time-title" class="best-time"></div>
         </div>
-      </div>
 
-      <div class="mp-box">
-        <div class="mp-row">
-          <button id="btn-host" type="button" class="btn-secondary small">BUAT ROOM CO-OP</button>
-          <input id="room-code-input" type="text" maxlength="6" placeholder="KODE" autocapitalize="characters" />
-          <button id="btn-join" type="button" class="btn-secondary small">GABUNG</button>
+        <div class="lobby-side">
+          <div class="mp-box">
+            <div class="side-heading">MULTIPLAYER CO-OP</div>
+            <div class="mp-row">
+              <button id="btn-host" type="button" class="btn-secondary small">BUAT ROOM</button>
+              <input id="room-code-input" type="text" maxlength="6" placeholder="KODE" autocapitalize="characters" aria-label="Kode room" />
+              <button id="btn-join" type="button" class="btn-secondary small">GABUNG</button>
+            </div>
+            <div id="mp-status" class="mp-status">Mode: Solo (offline-ready)</div>
+          </div>
+
+          <div class="controls-compact">
+            <div class="side-heading">KONTROL CEPAT</div>
+            <div class="key-item"><kbd>WASD</kbd><span>Gerak</span></div>
+            <div class="key-item"><kbd>Shift</kbd><span>Lari</span></div>
+            <div class="key-item"><kbd>Klik / F</kbd><span>Senter</span></div>
+            <div class="key-item"><kbd>Q / Klik Kanan</kbd><span>Tasbih</span></div>
+            <div class="key-item"><kbd>E</kbd><span>Motor</span></div>
+            <div class="key-item"><kbd>R / Esc</kbd><span>Unstuck &amp; Jeda</span></div>
+          </div>
+
+          <div class="lobby-foot">
+            <div class="warn-note">Gunakan headphone untuk audio 3D terbaik.</div>
+            <span id="asset-badge" class="asset-badge">Memuat aset 3D…</span>
+          </div>
         </div>
-        <div id="mp-status" class="mp-status">Mode: Solo (offline-ready)</div>
-      </div>
-
-      <div class="controls-grid">
-        <div><span>WASD / Panah</span>Gerak &amp; Kemudi</div>
-        <div><span>Mouse / Drag</span>Arah Kamera</div>
-        <div><span>Klik Kiri / F</span>Senter On/Off</div>
-        <div><span>Q / Klik Kanan</span>Senjata Tasbih (Baca Surah)</div>
-        <div><span>E / G</span>Motor / Ping Teman</div>
-        <div><span>Shift / R</span>Lari / Unstuck</div>
-        <div><span>Esc / M</span>Jeda / Mute</div>
-      </div>
-
-      <div class="btn-row">
-        <button id="btn-start" class="btn-primary">MULAI BERMAIN</button>
-        <button id="btn-title-settings" class="btn-secondary">PENGATURAN</button>
-      </div>
-      <div class="best-line">
-        <div id="best-time-title" class="best-time"></div>
-        <span id="asset-badge" class="asset-badge">Memuat aset 3D…</span>
-      </div>
-      <div class="credits-mini">
-        Model 3D CC0 1.0 (Mint.gg): Kuntilanak, Pocong, Genderuwo, Motor. Mendukung iPad, iPhone, Android, &amp; Desktop.
       </div>
     </div>
   </div>
@@ -177,18 +184,20 @@
   <div id="tasbih-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tasbih-ref">
     <div class="overlay-card tasbih-card">
       <div class="tasbih-head">
-        <div class="eyebrow tasbih-eyebrow">📿 SENJATA TASBIH • BACA SURAH AL-QUR'AN</div>
+        <div class="eyebrow tasbih-eyebrow"><svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="17.5" cy="8" r="1.5"/><circle cx="18.5" cy="14" r="1.5"/><circle cx="14.5" cy="18.5" r="1.5"/><circle cx="9.5" cy="18.5" r="1.5"/><circle cx="5.5" cy="14" r="1.5"/><circle cx="6.5" cy="8" r="1.5"/><path d="M12 20v3"/></svg><span>SENJATA TASBIH • BACA SURAH AL-QUR'AN</span></div>
         <span id="tasbih-timer-val" class="tasbih-timer-val">20s</span>
       </div>
       <div class="tasbih-timer-track"><div id="tasbih-timer-bar" class="tasbih-timer-bar"></div></div>
 
-      <div id="tasbih-ref" class="tasbih-ref">QS. Al-Ikhlas • Ayat 1</div>
-      <div id="tasbih-arabic" class="tasbih-arabic" dir="rtl" lang="ar">قُلْ هُوَ اللَّهُ أَحَدٌ</div>
+      <div class="tasbih-arabic-box">
+        <div id="tasbih-ref" class="tasbih-ref">QS. Al-Ikhlas • Ayat 1</div>
+        <div id="tasbih-arabic" class="tasbih-arabic" dir="rtl" lang="ar">قُلْ هُوَ اللَّهُ أَحَدٌ</div>
+      </div>
 
       <div id="tasbih-tabs" class="tasbih-tabs" role="tablist">
-        <button type="button" class="tasbih-tab active" data-mode="type">⌨️ Ketik Bacaan</button>
-        <button type="button" class="tasbih-tab" data-mode="voice">🎤 Baca Suara</button>
-        <button type="button" class="tasbih-tab" data-mode="chain">📜 Sambung Ayat</button>
+        <button type="button" class="tasbih-tab active" role="tab" aria-selected="true" data-mode="type"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10"/></svg><span>Ketik</span></button>
+        <button type="button" class="tasbih-tab" role="tab" aria-selected="false" data-mode="voice"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg><span>Suara</span></button>
+        <button type="button" class="tasbih-tab" role="tab" aria-selected="false" data-mode="chain"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8M8 11h6"/></svg><span>Sambung Ayat</span></button>
       </div>
 
       <!-- Mode 1: Ketik Bacaan -->
@@ -204,7 +213,7 @@
       <div id="tasbih-panel-voice" class="tasbih-panel hidden">
         <p class="tasbih-hint">Tekan tombol mikrofon lalu bacakan ayat di atas dengan jelas (Arab / pelafalan Indonesia).</p>
         <div class="tasbih-voice-box">
-          <button id="btn-tasbih-mic" type="button" class="btn-tasbih-mic">🎤 MULAI BACA SUARA</button>
+          <button id="btn-tasbih-mic" type="button" class="btn-tasbih-mic"><svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg><span>MULAI BACA SUARA</span></button>
           <div id="tasbih-mic-status" class="tasbih-mic-status">Siap mendengarkan bacaanmu…</div>
           <div id="tasbih-transcript" class="tasbih-transcript"></div>
         </div>
@@ -225,44 +234,66 @@
   </div>
 
   <!-- Pause / Settings Overlay -->
-  <div id="pause-overlay" class="overlay hidden">
+  <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
     <div class="overlay-card compact">
       <div class="eyebrow">DIJEDA</div>
-      <h2>PENGATURAN</h2>
+      <h2 id="pause-heading">PENGATURAN</h2>
       <div class="settings-list">
+        <div class="setting-group-title">VISUAL &amp; KONTROL</div>
         <label class="setting-row">
           <span>Grafis</span>
-          <select id="opt-quality">
-            <option value="low">Ringan (Mobile/FPS Tinggi)</option>
-            <option value="medium" selected>Sedang (Seimbang)</option>
-            <option value="high">Tinggi (Bayangan Tajam)</option>
-          </select>
+          <div class="setting-control">
+            <select id="opt-quality">
+              <option value="low">Ringan (Mobile/FPS Tinggi)</option>
+              <option value="medium" selected>Sedang (Seimbang)</option>
+              <option value="high">Tinggi (Bayangan Tajam)</option>
+            </select>
+          </div>
         </label>
         <label class="setting-row">
           <span>Sensitivitas Kamera</span>
-          <input id="opt-sens" type="range" min="0.4" max="2.4" step="0.1" value="1.0" />
+          <div class="setting-control">
+            <input id="opt-sens" type="range" min="0.4" max="2.4" step="0.1" value="1.0" />
+            <span id="val-sens" class="setting-val">1.0x</span>
+          </div>
         </label>
+
+        <div class="setting-group-title">AUDIO</div>
         <label class="setting-row">
           <span>Volume Utama</span>
-          <input id="opt-master" type="range" min="0" max="1" step="0.05" value="0.75" />
+          <div class="setting-control">
+            <input id="opt-master" type="range" min="0" max="1" step="0.05" value="0.75" />
+            <span id="val-master" class="setting-val">75%</span>
+          </div>
         </label>
         <label class="setting-row">
           <span>Volume Ambien</span>
-          <input id="opt-ambient" type="range" min="0" max="1" step="0.05" value="0.55" />
+          <div class="setting-control">
+            <input id="opt-ambient" type="range" min="0" max="1" step="0.05" value="0.55" />
+            <span id="val-ambient" class="setting-val">55%</span>
+          </div>
         </label>
         <label class="setting-row">
           <span>Volume SFX Hantu</span>
-          <input id="opt-sfx" type="range" min="0" max="1" step="0.05" value="0.85" />
+          <div class="setting-control">
+            <input id="opt-sfx" type="range" min="0" max="1" step="0.05" value="0.85" />
+            <span id="val-sfx" class="setting-val">85%</span>
+          </div>
         </label>
+
+        <div class="setting-group-title">KENYAMANAN</div>
         <label class="setting-row check">
           <span>Kurangi Intensitas Jump-Scare</span>
-          <input id="opt-reduce-scare" type="checkbox" />
+          <span class="toggle-wrap">
+            <input id="opt-reduce-scare" type="checkbox" />
+            <span class="toggle-track" aria-hidden="true"></span>
+          </span>
         </label>
       </div>
       <div class="btn-row">
-        <button id="btn-resume" class="btn-primary">LANJUTKAN</button>
-        <button id="btn-copy-invite" class="btn-secondary hidden">SALIN LINK</button>
-        <button id="btn-restart-pause" class="btn-secondary">ULANGI</button>
+        <button id="btn-resume" type="button" class="btn-primary">LANJUTKAN</button>
+        <button id="btn-copy-invite" type="button" class="btn-secondary hidden">SALIN LINK</button>
+        <button id="btn-restart-pause" type="button" class="btn-secondary">ULANGI</button>
       </div>
     </div>
   </div>
@@ -275,7 +306,7 @@
       <p id="end-desc" class="subtitle"></p>
       <div id="end-stats" class="end-stats"></div>
       <div class="btn-row">
-        <button id="btn-replay" class="btn-primary">MAIN LAGI</button>
+        <button id="btn-replay" type="button" class="btn-primary">MAIN LAGI</button>
       </div>
     </div>
   </div>
@@ -288,6 +319,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261230-9"></script>
+  <script type="module" src="./js/main.js?v=20261230-10"></script>
 </body>
 </html>
