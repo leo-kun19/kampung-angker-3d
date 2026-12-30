@@ -10,6 +10,8 @@ import { createTextures } from './textures.js';
 import { AudioManager } from './audio.js';
 import { createGhostMesh, createMotorMesh, createJimatMesh } from './entities.js';
 import { buildWorld } from './world.js';
+import { preloadAssets, instantiateAsset } from './assets.js';
+import { MultiplayerManager, ROLES } from './multiplayer.js';
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -755,7 +757,8 @@ function updatePlayerAndMotor(dt) {
   audio.updateListener(camera.position, tmpFwd, tmpUp);
 
   // Jimat collection
-  for (const j of jimatItems) {
+  for (let idx = 0; idx < jimatItems.length; idx++) {
+    const j = jimatItems[idx];
     if (j.got) continue;
     j.mesh.userData.core.rotation.y += dt * 1.8;
     j.mesh.userData.core.position.y = 1.28 + Math.sin(state.elapsed * 2.6 + j.x) * 0.14;
@@ -765,6 +768,7 @@ function updatePlayerAndMotor(dt) {
       p.got += 1;
       audio.playPickup();
       updateJimatChips();
+      if (mp?.isActive()) mp.sendJimatPickup(idx);
       if (p.got >= jimatItems.length) {
         showToast('SEMUA 5 JIMAT TERKUMPUL! Segera kembali ke MASJID!', false, 4.8);
       } else {
@@ -1032,6 +1036,16 @@ function drawMinimap() {
     mmCtx.fill();
   }
 
+  // Co-op remote players (cyan dots)
+  if (mp) {
+    for (const rp of mp.getRemotePlayersList()) {
+      mmCtx.fillStyle = '#38bdf8';
+      mmCtx.beginPath();
+      mmCtx.arc((rp.x - p.x) * scale, (rp.z - p.z) * scale, 3.8, 0, Math.PI * 2);
+      mmCtx.fill();
+    }
+  }
+
   mmCtx.restore();
 
   // Player arrow at center
@@ -1103,7 +1117,15 @@ function loop(now) {
     state.elapsed += dt;
     updatePlayerAndMotor(dt);
     if (state.mode === 'playing') {
-      updateGhosts(dt);
+      if (!mp || !mp.isActive() || mp.isHost) {
+        updateGhosts(dt);
+      }
+      if (mp) mp.tick(dt, {
+        player: state.player,
+        motor: state.motor,
+        ghosts,
+        jimatItems,
+      });
       updateHUD();
     }
   } else if (state.mode === 'title') {
@@ -1116,6 +1138,158 @@ function loop(now) {
 
   renderer.render(scene, camera);
 }
+
+// ---------- Co-op Multiplayer & Sketchfab GLB Assets ----------
+let selectedRole = 'warga';
+const mp = new MultiplayerManager(scene, {
+  onStatus: (text) => {
+    const el = $('mp-status');
+    if (el) el.textContent = text;
+  },
+  onPlayersChange: (count, code) => {
+    const pill = $('mp-pill');
+    const pingBtn = $('btn-ping');
+    const inviteBtn = $('btn-copy-invite');
+    if (pill) {
+      if (code) {
+        pill.textContent = `ROOM ${code} • ${count}p`;
+        pill.classList.remove('hidden');
+      } else {
+        pill.classList.add('hidden');
+      }
+    }
+    if (pingBtn) pingBtn.classList.toggle('hidden', !code);
+    if (inviteBtn) inviteBtn.classList.toggle('hidden', !code);
+  },
+  onJimatPickup: (idx, byName) => {
+    const j = jimatItems[idx];
+    if (!j || j.got) return;
+    j.got = true;
+    j.mesh.visible = false;
+    state.player.got += 1;
+    audio.playPickup();
+    updateJimatChips();
+    showToast(`${byName} menemukan ${j.name}! (${state.player.got}/5)`, false, 3.5);
+  },
+  onGhostSync: (list) => {
+    if (!Array.isArray(list)) return;
+    for (let i = 0; i < Math.min(list.length, ghosts.length); i++) {
+      const s = list[i];
+      const g = ghosts[i];
+      g.x = s.x;
+      g.z = s.z;
+      g.state = s.state || g.state;
+      g.mesh.position.set(g.x, s.y ?? 0, g.z);
+      g.mesh.rotation.y = s.yaw ?? g.mesh.rotation.y;
+    }
+  },
+  onMotorSync: (m) => {
+    if (!m || state.player.onMotor) return;
+    state.motor.x = m.x;
+    state.motor.z = m.z;
+    state.motor.yaw = m.yaw;
+    motorMesh.position.set(m.x, 0, m.z);
+    motorMesh.rotation.y = m.yaw;
+  },
+  onPing: (fromName, msg) => {
+    showToast(`📣 ${fromName}: ${msg}`, false, 3.2);
+  },
+});
+
+function getPlayerProfile() {
+  const nameInput = $('player-name');
+  const cleanName = (nameInput?.value || 'Warga').trim().slice(0, 14) || 'Warga';
+  return { name: cleanName, role: selectedRole };
+}
+
+// Role picker buttons
+document.querySelectorAll('#role-picker .role-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#role-picker .role-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedRole = btn.dataset.role || 'warga';
+    mp.setProfile(getPlayerProfile());
+  });
+});
+
+$('player-name')?.addEventListener('input', () => mp.setProfile(getPlayerProfile()));
+
+$('btn-host')?.addEventListener('click', async () => {
+  mp.setProfile(getPlayerProfile());
+  const res = await mp.createRoom();
+  if (res?.code) {
+    const inp = $('room-code-input');
+    if (inp) inp.value = res.code;
+    try { await navigator.clipboard.writeText(res.inviteUrl); } catch (_) {}
+    showToast(`Room ${res.code} dibuat! Link invite disalin.`, false, 4.0);
+  }
+});
+
+$('btn-join')?.addEventListener('click', async () => {
+  const code = ($('room-code-input')?.value || '').trim().toUpperCase();
+  if (!code) {
+    showToast('Masukkan kode room dulu.', false, 2.5);
+    return;
+  }
+  mp.setProfile(getPlayerProfile());
+  await mp.joinRoom(code);
+});
+
+$('btn-copy-invite')?.addEventListener('click', async () => {
+  const url = mp.getInviteUrl();
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast(`Link invite disalin: ?room=${mp.roomCode}`, false, 3.0);
+  } catch (_) {
+    showToast(`Kode room: ${mp.roomCode}`, false, 3.5);
+  }
+});
+
+$('btn-ping')?.addEventListener('click', () => {
+  if (!mp.isActive()) return;
+  mp.sendPing('Kumpul di dekatku!');
+  showToast('📣 Ping dikirim ke teman!', false, 2.0);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyG' && state.mode === 'playing' && mp.isActive()) {
+    mp.sendPing('Awas hantu di sini!');
+    showToast('📣 Ping dikirim ke teman!', false, 2.0);
+  }
+});
+
+// Pre-fill room code from ?room=XXXX invite link
+const urlRoom = new URLSearchParams(window.location.search).get('room');
+if (urlRoom) {
+  const inp = $('room-code-input');
+  if (inp) inp.value = urlRoom.toUpperCase();
+  const st = $('mp-status');
+  if (st) st.textContent = `Kode undangan terdeteksi: ${urlRoom.toUpperCase()} — klik GABUNG`;
+}
+
+// Preload optional Sketchfab GLB models from ./assets/models/
+const assetBadge = $('asset-badge');
+preloadAssets().then((status) => {
+  const loaded = status?.loaded || [];
+  if (loaded.length > 0) {
+    if (assetBadge) assetBadge.textContent = `GLB Sketchfab aktif: ${loaded.length} model`;
+    // Swap ghost meshes with loaded Sketchfab GLB models if present
+    for (const g of ghosts) {
+      const key = g.type === 'kunti' ? 'kuntilanak' : g.type;
+      const targetH = g.type === 'genderuwo' ? 2.8 : g.type === 'kunti' ? 1.95 : 1.85;
+      const glbMesh = instantiateAsset(key, targetH);
+      if (glbMesh) {
+        g.mesh.clear();
+        g.mesh.add(glbMesh);
+      }
+    }
+  } else {
+    if (assetBadge) assetBadge.textContent = '3D Prosedural + pipeline GLB Sketchfab siap';
+  }
+}).catch(() => {
+  if (assetBadge) assetBadge.textContent = '3D Prosedural aktif';
+});
 
 // Boot
 syncSettingsUI();

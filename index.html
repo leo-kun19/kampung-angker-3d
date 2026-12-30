@@ -9,10 +9,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
     }
   </script>
@@ -60,6 +62,7 @@
         <span id="jimat-pill" class="pill">JIMAT <b>0/5</b></span>
         <span id="mode-pill" class="pill mode">JALAN KAKI</span>
         <span id="timer-pill" class="pill timer">00:00</span>
+        <span id="mp-pill" class="pill mp hidden">ROOM ---- • 1</span>
       </div>
       <div id="jimat-list"></div>
     </div>
@@ -68,6 +71,7 @@
     <div id="right-panel">
       <canvas id="minimap" width="160" height="160"></canvas>
       <div id="quick-btns">
+        <button id="btn-ping" class="icon-btn hidden" title="Panggil Teman (G)" aria-label="Ping teman">📣</button>
         <button id="btn-mute" class="icon-btn" title="Bisukan / Nyalakan Audio (M)" aria-label="Toggle audio">🔊</button>
         <button id="btn-pause" class="icon-btn" title="Jeda / Pengaturan (Esc)" aria-label="Pause">⏸</button>
       </div>
@@ -85,6 +89,7 @@
       <span><b>Mouse</b> Kamera</span>
       <span><b>Klik/F</b> Senter</span>
       <span><b>E</b> Motor</span>
+      <span><b>G</b> Ping</span>
       <span><b>R</b> Unstuck</span>
       <span><b>Esc</b> Jeda</span>
     </div>
@@ -106,29 +111,53 @@
     </div>
   </div>
 
-  <!-- Title / Start Overlay -->
+  <!-- Title / Start & Multiplayer Lobby -->
   <div id="title-overlay" class="overlay">
-    <div class="overlay-card">
-      <div class="eyebrow">MALAM JUMAT KLIWON • 3D WEBGL</div>
+    <div class="overlay-card lobby-card">
+      <div class="eyebrow">MALAM JUMAT KLIWON • 3D CO-OP</div>
       <h1>KAMPUNG ANGKER</h1>
       <p class="subtitle">
-        Kumpulkan <b>5 jimat pusaka</b> yang tersebar di seluruh kampung lalu bawa kembali ke <b>Masjid</b>.
-        Gunakan <b>senter</b> untuk memukul mundur <b>Pocong</b> &amp; <b>Kuntilanak</b>, dan waspadai <b>Genderuwo</b>.
+        Kumpulkan <b>5 jimat pusaka</b> bersama teman atau solo sambil menghindari <b>Pocong</b>, <b>Kuntilanak</b>, dan <b>Genderuwo</b>.
       </p>
+
+      <div class="role-row">
+        <input id="player-name" type="text" maxlength="14" placeholder="Nama kamu (mis. Leo)" value="Warga" />
+        <div class="role-picker" id="role-picker">
+          <button type="button" class="role-btn active" data-role="warga">🔦 Warga</button>
+          <button type="button" class="role-btn" data-role="santri">☪ Santri</button>
+          <button type="button" class="role-btn" data-role="ojek">🏍 Ojek</button>
+        </div>
+      </div>
+
+      <div class="mp-box">
+        <div class="mp-row">
+          <button id="btn-host" type="button" class="btn-secondary small">BUAT ROOM CO-OP</button>
+          <input id="room-code-input" type="text" maxlength="6" placeholder="KODE" autocapitalize="characters" />
+          <button id="btn-join" type="button" class="btn-secondary small">GABUNG</button>
+        </div>
+        <div id="mp-status" class="mp-status">Mode: Solo (offline-ready)</div>
+      </div>
+
       <div class="controls-grid">
         <div><span>WASD / Panah</span>Gerak &amp; Kemudi</div>
         <div><span>Mouse / Drag</span>Arah Kamera</div>
         <div><span>Klik / F</span>Senter On/Off</div>
-        <div><span>E / R</span>Motor / Unstuck</div>
-        <div><span>Shift</span>Lari (Stamina)</div>
+        <div><span>E / G</span>Motor / Ping Teman</div>
+        <div><span>Shift / R</span>Lari / Unstuck</div>
         <div><span>Esc / M</span>Jeda / Mute</div>
       </div>
-      <p class="warn-note">⚠ Mengandung efek suara mendadak, kedipan cahaya rendah, &amp; jump-scare singkat (bisa dikecilkan di Pengaturan).</p>
+
       <div class="btn-row">
         <button id="btn-start" class="btn-primary">MULAI BERMAIN</button>
         <button id="btn-title-settings" class="btn-secondary">PENGATURAN</button>
       </div>
-      <div id="best-time-title" class="best-time"></div>
+      <div class="best-line">
+        <div id="best-time-title" class="best-time"></div>
+        <span id="asset-badge" class="asset-badge">Memuat aset 3D…</span>
+      </div>
+      <div class="credits-mini">
+        Model opsional CC-BY Sketchfab: Kuntilanak (udi_kreasindo3D), Pocong (fdhlan21), Genderuwo (luckyardrianto27), Rumah (iwak.rebus), Masjid (ferelian75).
+      </div>
     </div>
   </div>
 
@@ -169,6 +198,7 @@
       </div>
       <div class="btn-row">
         <button id="btn-resume" class="btn-primary">LANJUTKAN</button>
+        <button id="btn-copy-invite" class="btn-secondary hidden">SALIN LINK</button>
         <button id="btn-restart-pause" class="btn-secondary">ULANGI</button>
       </div>
     </div>

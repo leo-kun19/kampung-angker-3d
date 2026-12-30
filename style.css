@@ -695,3 +695,34 @@ body.is-touch #controls-strip { display: none; }
   .overlay-card { padding: 20px 18px; }
   #controls-strip { display: none; }
 }
+
+/* === Lobby, Roles & Multiplayer === */
+.lobby-card { max-width: 560px; }
+.role-row { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.role-row input, #room-code-input {
+  background: rgba(8, 12, 22, 0.85); color: #eef2ff;
+  border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px;
+  padding: 9px 12px; font-size: 14px; outline: none; text-align: center;
+}
+.role-row input:focus, #room-code-input:focus { border-color: #f59e0b; }
+.role-picker { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.role-btn {
+  background: rgba(15, 23, 42, 0.75); color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 10px;
+  padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.role-btn.active {
+  background: rgba(245, 158, 11, 0.2); color: #fde68a; border-color: #f59e0b;
+}
+.mp-box {
+  background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px; padding: 10px; margin-bottom: 14px;
+}
+.mp-row { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+#room-code-input { width: 96px; text-transform: uppercase; letter-spacing: 2px; font-weight: 700; }
+.btn-secondary.small { padding: 9px 12px; font-size: 12px; }
+.mp-status { font-size: 12px; color: #94a3b8; margin-top: 8px; min-height: 16px; }
+.pill.mp { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); }
+.asset-badge { font-size: 11px; color: #64748b; }
+.credits-mini { font-size: 10px; color: #64748b; margin-top: 10px; line-height: 1.4; }
+.best-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }

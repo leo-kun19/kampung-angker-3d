@@ -1,0 +1,39 @@
+{
+  "models": [
+    {
+      "file": "kuntilanak.glb",
+      "uid": "747c8d863b344ee09505f0d0ccd679f8",
+      "name": "Kuntilanak_Indonesian ghost",
+      "author": "udi_kreasindo3D",
+      "license": "CC-BY-4.0"
+    },
+    {
+      "file": "pocong.glb",
+      "uid": "d67d45b786cb4b69b345aef43ea4f59b",
+      "name": "Pocong (Scary)",
+      "author": "fdhlan21",
+      "license": "CC-BY-4.0"
+    },
+    {
+      "file": "genderuwo.glb",
+      "uid": "2b59f3769f0042a3b272b6482b954bea",
+      "name": "Monster cute genderuwo",
+      "author": "luckyardrianto27",
+      "license": "CC-BY-4.0"
+    },
+    {
+      "file": "house.glb",
+      "uid": "ec295239d58d46cabedcce1607bf8135",
+      "name": "[old] Indonesian Simple House",
+      "author": "iwak.rebus",
+      "license": "CC-BY-4.0"
+    },
+    {
+      "file": "mosque.glb",
+      "uid": "cc24cab5418b43d981bce47f2ad98284",
+      "name": "Simple Mosque",
+      "author": "ferelian75",
+      "license": "CC-BY-4.0"
+    }
+  ]
+}
