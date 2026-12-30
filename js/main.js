@@ -10,8 +10,8 @@ import { createTextures } from './textures.js';
 import { AudioManager } from './audio.js';
 import { createGhostMesh, createMotorMesh, createJimatMesh } from './entities.js';
 import { buildWorld } from './world.js';
-import { preloadAssets, instantiateAsset } from './assets.js';
-import { MultiplayerManager, ROLES } from './multiplayer.js';
+import { preloadSketchfabAssets, instantiateAsset } from './assets.js';
+import { MultiplayerClient, ROLES } from './multiplayer.js';
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -768,7 +768,7 @@ function updatePlayerAndMotor(dt) {
       p.got += 1;
       audio.playPickup();
       updateJimatChips();
-      if (mp?.isActive()) mp.sendJimatPickup(idx);
+      if (mp.connected) mp.sendJimatPickup(idx);
       if (p.got >= jimatItems.length) {
         showToast('SEMUA 5 JIMAT TERKUMPUL! Segera kembali ke MASJID!', false, 4.8);
       } else {
@@ -1038,7 +1038,7 @@ function drawMinimap() {
 
   // Co-op remote players (cyan dots)
   if (mp) {
-    for (const rp of mp.getRemotePlayersList()) {
+    for (const rp of mp.remotePlayers.values()) {
       mmCtx.fillStyle = '#38bdf8';
       mmCtx.beginPath();
       mmCtx.arc((rp.x - p.x) * scale, (rp.z - p.z) * scale, 3.8, 0, Math.PI * 2);
@@ -1117,15 +1117,31 @@ function loop(now) {
     state.elapsed += dt;
     updatePlayerAndMotor(dt);
     if (state.mode === 'playing') {
-      if (!mp || !mp.isActive() || mp.isHost) {
+      if (!mp || !mp.connected || mp.isHost) {
         updateGhosts(dt);
       }
-      if (mp) mp.tick(dt, {
-        player: state.player,
-        motor: state.motor,
-        ghosts,
-        jimatItems,
-      });
+      if (mp && mp.connected) {
+        mp.sendLocalState({
+          x: state.player.x,
+          y: state.player.y,
+          z: state.player.z,
+          yaw: state.player.yaw,
+          riding: state.player.onMotor,
+          flashOn: state.player.lightOn,
+          hp: state.player.hp,
+        }, dt);
+        if (mp.isHost) {
+          worldSyncAccum += dt;
+          if (worldSyncAccum >= 0.1) {
+            worldSyncAccum = 0;
+            mp.sendWorldSync({
+              ghosts: ghosts.map((g) => ({ x: g.x, y: g.mesh.position.y, z: g.z, yaw: g.mesh.rotation.y, state: g.state })),
+              motor: { x: state.motor.x, z: state.motor.z, yaw: state.motor.yaw },
+            });
+          }
+        }
+        syncRemoteAvatars();
+      }
       updateHUD();
     }
   } else if (state.mode === 'title') {
@@ -1141,25 +1157,113 @@ function loop(now) {
 
 // ---------- Co-op Multiplayer & Sketchfab GLB Assets ----------
 let selectedRole = 'warga';
-const mp = new MultiplayerManager(scene, {
-  onStatus: (text) => {
-    const el = $('mp-status');
-    if (el) el.textContent = text;
-  },
-  onPlayersChange: (count, code) => {
-    const pill = $('mp-pill');
-    const pingBtn = $('btn-ping');
-    const inviteBtn = $('btn-copy-invite');
-    if (pill) {
-      if (code) {
-        pill.textContent = `ROOM ${code} • ${count}p`;
-        pill.classList.remove('hidden');
-      } else {
-        pill.classList.add('hidden');
-      }
+let worldSyncAccum = 0;
+const remoteAvatars = new Map(); // peerId -> THREE.Group
+
+function makeNameSprite(text, color = '#38bdf8') {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 64;
+  const c = cv.getContext('2d');
+  c.fillStyle = 'rgba(10,14,22,0.72)';
+  c.beginPath();
+  c.roundRect(12, 10, 232, 44, 12);
+  c.fill();
+  c.strokeStyle = color;
+  c.lineWidth = 2.5;
+  c.stroke();
+  c.fillStyle = '#f8fafc';
+  c.font = 'bold 26px system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(text.slice(0, 14), 128, 33);
+  const tex = new THREE.CanvasTexture(cv);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  spr.scale.set(1.6, 0.4, 1);
+  return spr;
+}
+
+function createRemoteAvatar(rp) {
+  const g = new THREE.Group();
+  const r = ROLES[rp.role] || ROLES.warga;
+  const body = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.32, 0.72, 6, 10),
+    new THREE.MeshStandardMaterial({ color: r.shirt, roughness: 0.7 })
+  );
+  body.position.y = 0.85;
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xe2c39d, roughness: 0.75 })
+  );
+  head.position.y = 1.56;
+  const accent = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.14, 0.32),
+    new THREE.MeshStandardMaterial({ color: r.accent, roughness: 0.5 })
+  );
+  accent.position.set(0, 1.82, 0);
+  const light = new THREE.SpotLight(0xfff1c9, 3.5, 16, Math.PI * 0.22, 0.5, 1.4);
+  light.position.set(0.2, 1.35, -0.2);
+  light.target.position.set(0, 0.9, -6);
+  const tag = makeNameSprite(`${r.icon} ${rp.name || 'Teman'}`);
+  tag.position.set(0, 2.25, 0);
+  g.add(body, head, accent, light, light.target, tag);
+  g.userData.flashLight = light;
+  return g;
+}
+
+function syncRemoteAvatars() {
+  // Remove disconnected players
+  for (const [id, mesh] of remoteAvatars) {
+    if (!mp.remotePlayers.has(id)) {
+      scene.remove(mesh);
+      remoteAvatars.delete(id);
     }
-    if (pingBtn) pingBtn.classList.toggle('hidden', !code);
-    if (inviteBtn) inviteBtn.classList.toggle('hidden', !code);
+  }
+  // Update or spawn active remote players
+  for (const [id, rp] of mp.remotePlayers) {
+    let av = remoteAvatars.get(id);
+    if (!av) {
+      av = createRemoteAvatar(rp);
+      remoteAvatars.set(id, av);
+      scene.add(av);
+    }
+    av.position.set(rp.x || 0, 0, rp.z || 0);
+    av.rotation.y = rp.yaw || 0;
+    if (av.userData.flashLight) {
+      av.userData.flashLight.visible = rp.flashOn !== false;
+    }
+  }
+}
+
+function updateMpUI(info) {
+  const st = $('mp-status');
+  const pill = $('mp-pill');
+  const pingBtn = $('btn-ping');
+  const inviteBtn = $('btn-copy-invite');
+  if (info?.connected && info?.code) {
+    if (st) st.textContent = `${info.isHost ? 'Host' : 'Tamu'} • Room ${info.code} • ${info.players} pemain online`;
+    if (pill) {
+      pill.textContent = `ROOM ${info.code} • ${info.players}p`;
+      pill.classList.remove('hidden');
+    }
+    if (pingBtn) pingBtn.classList.remove('hidden');
+    if (inviteBtn) inviteBtn.classList.remove('hidden');
+  } else {
+    if (st) st.textContent = 'Mode: Solo (offline-ready)';
+    if (pill) pill.classList.add('hidden');
+    if (pingBtn) pingBtn.classList.add('hidden');
+    if (inviteBtn) inviteBtn.classList.add('hidden');
+  }
+}
+
+const mp = new MultiplayerClient({
+  onStatus: updateMpUI,
+  onToast: (msg) => showToast(msg, false, 3.2),
+  onPlayerLeave: (id, name) => {
+    const av = remoteAvatars.get(id);
+    if (av) { scene.remove(av); remoteAvatars.delete(id); }
+    showToast(`${name || 'Pemain'} keluar dari room.`, false, 2.5);
+    updateMpUI({ connected: mp.connected, isHost: mp.isHost, code: mp.roomCode, players: mp.getPlayerCount() });
   },
   onJimatPickup: (idx, byName) => {
     const j = jimatItems[idx];
@@ -1169,30 +1273,27 @@ const mp = new MultiplayerManager(scene, {
     state.player.got += 1;
     audio.playPickup();
     updateJimatChips();
-    showToast(`${byName} menemukan ${j.name}! (${state.player.got}/5)`, false, 3.5);
+    showToast(`${byName || 'Teman'} menemukan ${j.name}! (${state.player.got}/5)`, false, 3.5);
   },
-  onGhostSync: (list) => {
-    if (!Array.isArray(list)) return;
-    for (let i = 0; i < Math.min(list.length, ghosts.length); i++) {
-      const s = list[i];
-      const g = ghosts[i];
-      g.x = s.x;
-      g.z = s.z;
-      g.state = s.state || g.state;
-      g.mesh.position.set(g.x, s.y ?? 0, g.z);
-      g.mesh.rotation.y = s.yaw ?? g.mesh.rotation.y;
+  onWorldSync: (msg) => {
+    if (Array.isArray(msg.ghosts)) {
+      for (let i = 0; i < Math.min(msg.ghosts.length, ghosts.length); i++) {
+        const s = msg.ghosts[i];
+        const g = ghosts[i];
+        g.x = s.x;
+        g.z = s.z;
+        g.state = s.state || g.state;
+        g.mesh.position.set(g.x, s.y ?? 0, g.z);
+        g.mesh.rotation.y = s.yaw ?? g.mesh.rotation.y;
+      }
     }
-  },
-  onMotorSync: (m) => {
-    if (!m || state.player.onMotor) return;
-    state.motor.x = m.x;
-    state.motor.z = m.z;
-    state.motor.yaw = m.yaw;
-    motorMesh.position.set(m.x, 0, m.z);
-    motorMesh.rotation.y = m.yaw;
-  },
-  onPing: (fromName, msg) => {
-    showToast(`📣 ${fromName}: ${msg}`, false, 3.2);
+    if (msg.motor && !state.player.onMotor) {
+      state.motor.x = msg.motor.x;
+      state.motor.z = msg.motor.z;
+      state.motor.yaw = msg.motor.yaw;
+      motorMesh.position.set(msg.motor.x, 0, msg.motor.z);
+      motorMesh.rotation.y = msg.motor.yaw;
+    }
   },
 });
 
@@ -1202,26 +1303,39 @@ function getPlayerProfile() {
   return { name: cleanName, role: selectedRole };
 }
 
+function getInviteUrl() {
+  if (!mp.roomCode) return '';
+  const u = new URL(window.location.href);
+  u.searchParams.set('room', mp.roomCode);
+  return u.toString();
+}
+
 // Role picker buttons
 document.querySelectorAll('#role-picker .role-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('#role-picker .role-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     selectedRole = btn.dataset.role || 'warga';
-    mp.setProfile(getPlayerProfile());
+    mp.role = selectedRole;
   });
 });
 
-$('player-name')?.addEventListener('input', () => mp.setProfile(getPlayerProfile()));
+$('player-name')?.addEventListener('input', () => {
+  mp.playerName = getPlayerProfile().name;
+});
 
 $('btn-host')?.addEventListener('click', async () => {
-  mp.setProfile(getPlayerProfile());
-  const res = await mp.createRoom();
-  if (res?.code) {
+  const prof = getPlayerProfile();
+  const st = $('mp-status');
+  if (st) st.textContent = 'Membuat room P2P…';
+  try {
+    const res = await mp.host(prof.name, prof.role);
     const inp = $('room-code-input');
     if (inp) inp.value = res.code;
-    try { await navigator.clipboard.writeText(res.inviteUrl); } catch (_) {}
-    showToast(`Room ${res.code} dibuat! Link invite disalin.`, false, 4.0);
+    try { await navigator.clipboard.writeText(getInviteUrl()); } catch (_) {}
+    showToast(`Room ${res.code} aktif! Link invite disalin.`, false, 4.0);
+  } catch (err) {
+    if (st) st.textContent = `Gagal buat room: ${err.message}`;
   }
 });
 
@@ -1231,12 +1345,19 @@ $('btn-join')?.addEventListener('click', async () => {
     showToast('Masukkan kode room dulu.', false, 2.5);
     return;
   }
-  mp.setProfile(getPlayerProfile());
-  await mp.joinRoom(code);
+  const prof = getPlayerProfile();
+  const st = $('mp-status');
+  if (st) st.textContent = `Menghubungkan ke room ${code}…`;
+  try {
+    await mp.join(code, prof.name, prof.role);
+    showToast(`Terhubung ke Room ${code}!`, false, 3.0);
+  } catch (err) {
+    if (st) st.textContent = `Gagal gabung: ${err.message}`;
+  }
 });
 
 $('btn-copy-invite')?.addEventListener('click', async () => {
-  const url = mp.getInviteUrl();
+  const url = getInviteUrl();
   if (!url) return;
   try {
     await navigator.clipboard.writeText(url);
@@ -1247,13 +1368,13 @@ $('btn-copy-invite')?.addEventListener('click', async () => {
 });
 
 $('btn-ping')?.addEventListener('click', () => {
-  if (!mp.isActive()) return;
+  if (!mp.connected) return;
   mp.sendPing('Kumpul di dekatku!');
   showToast('📣 Ping dikirim ke teman!', false, 2.0);
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyG' && state.mode === 'playing' && mp.isActive()) {
+  if (e.code === 'KeyG' && state.mode === 'playing' && mp.connected) {
     mp.sendPing('Awas hantu di sini!');
     showToast('📣 Ping dikirim ke teman!', false, 2.0);
   }
@@ -1265,16 +1386,15 @@ if (urlRoom) {
   const inp = $('room-code-input');
   if (inp) inp.value = urlRoom.toUpperCase();
   const st = $('mp-status');
-  if (st) st.textContent = `Kode undangan terdeteksi: ${urlRoom.toUpperCase()} — klik GABUNG`;
+  if (st) st.textContent = `Kode undangan: ${urlRoom.toUpperCase()} — klik GABUNG`;
 }
 
 // Preload optional Sketchfab GLB models from ./assets/models/
 const assetBadge = $('asset-badge');
-preloadAssets().then((status) => {
-  const loaded = status?.loaded || [];
-  if (loaded.length > 0) {
-    if (assetBadge) assetBadge.textContent = `GLB Sketchfab aktif: ${loaded.length} model`;
-    // Swap ghost meshes with loaded Sketchfab GLB models if present
+preloadSketchfabAssets().then((res) => {
+  const count = res?.loadedCount || 0;
+  if (count > 0) {
+    if (assetBadge) assetBadge.textContent = `GLB Sketchfab aktif: ${count} model`;
     for (const g of ghosts) {
       const key = g.type === 'kunti' ? 'kuntilanak' : g.type;
       const targetH = g.type === 'genderuwo' ? 2.8 : g.type === 'kunti' ? 1.95 : 1.85;
@@ -1285,7 +1405,7 @@ preloadAssets().then((status) => {
       }
     }
   } else {
-    if (assetBadge) assetBadge.textContent = '3D Prosedural + pipeline GLB Sketchfab siap';
+    if (assetBadge) assetBadge.textContent = '3D Prosedural + siap GLB Sketchfab';
   }
 }).catch(() => {
   if (assetBadge) assetBadge.textContent = '3D Prosedural aktif';
