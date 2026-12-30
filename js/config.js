@@ -95,7 +95,12 @@ const SETTINGS_KEY = 'kampung_angker_3d_settings_v1';
 const BEST_KEY = 'kampung_angker_3d_best_sec_v1';
 
 export function detectIsTouch() {
-  return window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  return (
+    window.matchMedia('(pointer: coarse)').matches ||
+    window.matchMedia('(any-pointer: coarse)').matches ||
+    'ontouchstart' in window ||
+    (navigator.maxTouchPoints || 0) > 0
+  );
 }
 
 export function loadSettings() {

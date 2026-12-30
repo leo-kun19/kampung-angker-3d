@@ -23,12 +23,21 @@ html, body {
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   touch-action: none;
+}
+
+input, select, textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 #game-canvas {
@@ -36,8 +45,10 @@ html, body {
   inset: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   display: block;
   outline: none;
+  touch-action: none;
 }
 
 .hidden {
@@ -463,17 +474,19 @@ body.is-touch #controls-strip { display: none; }
 }
 
 .touch-btn {
-  min-width: 68px;
-  height: 46px;
-  padding: 0 12px;
+  min-width: 72px;
+  height: 48px;
+  padding: 0 14px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.24);
   background: rgba(12, 16, 22, 0.72);
   color: var(--text);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  touch-action: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .touch-btn.active {
@@ -486,17 +499,23 @@ body.is-touch #controls-strip { display: none; }
 .overlay {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   z-index: 10;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
-  padding: 20px;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: radial-gradient(circle at 50% 42%, rgba(16, 10, 12, 0.65), rgba(3, 4, 7, 0.94));
   backdrop-filter: blur(5px);
 }
 
 .overlay-card {
   width: min(640px, 100%);
+  margin: auto;
   background: linear-gradient(180deg, rgba(16, 17, 22, 0.94), rgba(9, 10, 14, 0.96));
   border: 1px solid rgba(240, 184, 77, 0.24);
   border-radius: 14px;
@@ -684,16 +703,46 @@ body.is-touch #controls-strip { display: none; }
   color: var(--gold);
 }
 
-/* Mobile Responsive */
-@media (max-width: 720px) {
-  #status-panel { width: 178px; padding: 8px 9px; }
-  .stat-row { grid-template-columns: 46px 1fr 24px; gap: 5px; font-size: 10px; }
-  #jimat-list { display: none; }
-  #minimap { width: 96px; height: 96px; }
-  #compass-wrap { top: auto; bottom: max(180px, calc(env(safe-area-inset-bottom) + 168px)); width: 78vw; }
+/* Mobile & Tablet Responsive (iPad, iPhone, Android) */
+@media (max-width: 900px) {
+  .overlay-card { padding: 22px 20px; }
   .controls-grid { grid-template-columns: repeat(2, 1fr); }
-  .overlay-card { padding: 20px 18px; }
+  #compass-wrap { width: min(360px, 68vw); }
+}
+
+@media (max-width: 720px) {
+  #status-panel { width: 174px; padding: 8px 9px; }
+  .stat-row { grid-template-columns: 44px 1fr 24px; gap: 5px; font-size: 10px; }
+  #jimat-list { display: none; }
+  #minimap { width: 92px; height: 92px; }
+  #compass-wrap { top: auto; bottom: max(180px, calc(env(safe-area-inset-bottom) + 168px)); width: 78vw; }
+  .controls-grid { display: none; }
+  .overlay-card { padding: 18px 16px; }
+  .overlay-card h1 { font-size: clamp(26px, 8vw, 36px); margin-bottom: 8px; }
+  .subtitle { font-size: 13px; margin-bottom: 12px; }
   #controls-strip { display: none; }
+  #joy-zone { width: 128px; height: 128px; }
+  #joy-base { width: 110px; height: 110px; margin: 9px; }
+  #joy-thumb { left: 31px; top: 31px; width: 44px; height: 44px; }
+}
+
+@media (max-height: 540px) {
+  .overlay-card { padding: 14px 16px; }
+  .overlay-card h1 { font-size: clamp(22px, 5vw, 30px); margin-bottom: 6px; }
+  .eyebrow { margin-bottom: 4px; font-size: 10px; }
+  .subtitle { font-size: 12px; line-height: 1.4; margin-bottom: 10px; }
+  .controls-grid { display: none; }
+  .warn-note { margin-bottom: 10px; font-size: 10px; }
+  .mp-box { padding: 8px; margin-bottom: 10px; }
+  .role-row { margin: 8px 0; }
+  .btn-primary, .btn-secondary { padding: 10px 18px; font-size: 12px; }
+  #joy-zone { width: 120px; height: 120px; bottom: max(10px, env(safe-area-inset-bottom)); }
+  #joy-base { width: 104px; height: 104px; margin: 8px; }
+  #joy-thumb { left: 28px; top: 28px; width: 44px; height: 44px; }
+  #touch-actions { bottom: max(12px, env(safe-area-inset-bottom)); gap: 6px; }
+  .touch-btn { min-width: 66px; height: 44px; font-size: 11px; padding: 0 10px; }
+  #minimap { width: 84px; height: 84px; }
+  #touch-look-zone { top: 90px; }
 }
 
 /* === Lobby, Roles & Multiplayer === */
@@ -702,7 +751,7 @@ body.is-touch #controls-strip { display: none; }
 .role-row input, #room-code-input {
   background: rgba(8, 12, 22, 0.85); color: #eef2ff;
   border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px;
-  padding: 9px 12px; font-size: 14px; outline: none; text-align: center;
+  padding: 9px 12px; font-size: 16px; outline: none; text-align: center;
 }
 .role-row input:focus, #room-code-input:focus { border-color: #f59e0b; }
 .role-picker { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }

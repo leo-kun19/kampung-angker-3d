@@ -574,15 +574,21 @@ lookZone.addEventListener('touchcancel', endLook);
 $('t-light').addEventListener('click', toggleLight);
 $('t-motor').addEventListener('click', toggleMotor);
 $('t-unstuck').addEventListener('click', unstuckMotor);
-$('t-sprint').addEventListener('touchstart', (e) => {
-  e.preventDefault();
-  touchSprint = true;
-  $('t-sprint').classList.add('active');
-});
-$('t-sprint').addEventListener('touchend', () => {
+const endSprint = () => {
   touchSprint = false;
   $('t-sprint').classList.remove('active');
-});
+};
+$('t-sprint').addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  audio.resume();
+  touchSprint = true;
+  $('t-sprint').classList.add('active');
+}, { passive: false });
+$('t-sprint').addEventListener('touchend', endSprint);
+$('t-sprint').addEventListener('touchcancel', endSprint);
+$('touch-controls').addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('touchend', () => audio.resume(), { passive: true, once: true });
+window.addEventListener('pointerdown', () => audio.resume(), { passive: true, once: true });
 
 // UI Buttons
 $('btn-start').addEventListener('click', startGame);
@@ -1389,9 +1395,10 @@ if (urlRoom) {
   if (st) st.textContent = `Kode undangan: ${urlRoom.toUpperCase()} — klik GABUNG`;
 }
 
-// Preload CC0 Mint.gg GLB models from ./assets/models/
+// Preload active CC0 Mint.gg GLB models from ./assets/models/ (skip unused house/mosque to save ~6 MB on mobile)
+const ACTIVE_GLB_KEYS = ['kunti', 'pocong', 'genderuwo', 'motor'];
 const assetBadge = $('asset-badge');
-preloadSketchfabAssets().then((res) => {
+preloadSketchfabAssets(ACTIVE_GLB_KEYS).then((res) => {
   const loadedKeys = Object.entries(res || {}).filter(([, ok]) => ok).map(([k]) => k);
   const count = loadedKeys.length;
   if (count > 0) {

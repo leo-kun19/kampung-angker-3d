@@ -110,8 +110,7 @@ function normalizeModel(root, targetHeight, rotY = 0) {
     if (obj.isMesh) {
       obj.castShadow = false;
       obj.receiveShadow = true;
-      if (obj.material) {
-        obj.material = obj.material.clone();
+      if (obj.material && obj.material.side !== THREE.DoubleSide) {
         obj.material.side = THREE.DoubleSide;
       }
     }
@@ -119,17 +118,18 @@ function normalizeModel(root, targetHeight, rotY = 0) {
   return root;
 }
 
-export async function preloadSketchfabAssets() {
-  const keys = Object.keys(SKETCHFAB_MANIFEST);
-  const results = await Promise.all(
-    keys.map(async (key) => {
-      const def = SKETCHFAB_MANIFEST[key];
-      const gltf = await fetchGLTF(def.url);
-      if (gltf) loadedAssets.add(key);
-      return [key, !!gltf];
-    })
-  );
-  return Object.fromEntries(results);
+export async function preloadSketchfabAssets(onlyKeys = null) {
+  const keys = Array.isArray(onlyKeys) && onlyKeys.length
+    ? onlyKeys.filter((k) => SKETCHFAB_MANIFEST[k])
+    : Object.keys(SKETCHFAB_MANIFEST);
+  const entries = [];
+  for (const key of keys) {
+    const def = SKETCHFAB_MANIFEST[key];
+    const gltf = await fetchGLTF(def.url);
+    if (gltf) loadedAssets.add(key);
+    entries.push([key, !!gltf]);
+  }
+  return Object.fromEntries(entries);
 }
 
 export function instantiateAsset(key, targetHeightOverride = null) {
