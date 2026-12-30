@@ -55,7 +55,7 @@ export const MOTOR_CFG = {
   mountDist: 4.5,
 };
 
-export const GHOST_SPEED_MUL = 100;
+export const GHOST_SPEED_MUL = 1.35;
 
 export const GHOST_CFG = {
   pocong: {
@@ -85,6 +85,18 @@ export const GHOST_CFG = {
     cooldown: 2.6,
     height: 3.25,
   },
+};
+
+export const TASBIH_CFG = {
+  range: 28,           // meters: ghosts inside this radius are banished immediately
+  fallbackRange: 36,   // meters: if none in range, banish nearest ghost within this radius
+  retreatRange: 48,    // meters: ghosts further out are driven into retreat
+  banishDuration: 40,  // seconds before a banished ghost respawns far away
+  shieldDuration: 15,  // seconds of sacred aura shield if cast when no ghost is nearby
+  cooldown: 5,         // seconds cooldown after successful cast
+  failCooldown: 3,     // seconds penalty cooldown after wrong recitation
+  reciteTimeLimit: 20, // seconds allowed to recite/complete Surah in modal
+  healOnSuccess: 12,   // HP restored on successful recitation
 };
 
 export const GRAPHICS_PRESETS = {

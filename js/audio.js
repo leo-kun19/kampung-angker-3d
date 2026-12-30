@@ -389,6 +389,96 @@ export class AudioManager {
     src.stop(t + 0.3);
   }
 
+  playTasbihBead() {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    f.type = 'bandpass';
+    f.frequency.value = 1100;
+    f.Q.value = 4.5;
+    o.frequency.setValueAtTime(920, t);
+    o.frequency.exponentialRampToValueAtTime(420, t + 0.055);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.3, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.06);
+    o.connect(f);
+    f.connect(g);
+    g.connect(this.sfxGain);
+    o.start(t);
+    o.stop(t + 0.07);
+  }
+
+  playTasbihSuccess() {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const chord = [293.66, 440, 587.33, 880];
+    chord.forEach((freq, i) => {
+      ['sine', 'triangle'].forEach((type, j) => {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = type;
+        o.frequency.value = freq * (j === 1 ? 1.0015 : 1);
+        const peak = (j === 0 ? 0.12 : 0.05) * (i === 3 ? 0.7 : 1);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(peak, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0006, t + 1.2 + i * 0.12);
+        o.connect(g);
+        g.connect(this.sfxGain);
+        o.start(t);
+        o.stop(t + 1.45 + i * 0.12);
+      });
+    });
+    const sh = this.ctx.createOscillator();
+    const shg = this.ctx.createGain();
+    sh.type = 'sine';
+    sh.frequency.setValueAtTime(1760, t);
+    sh.frequency.exponentialRampToValueAtTime(3520, t + 0.7);
+    shg.gain.setValueAtTime(0.0001, t);
+    shg.gain.exponentialRampToValueAtTime(0.06, t + 0.18);
+    shg.gain.exponentialRampToValueAtTime(0.0004, t + 1.0);
+    sh.connect(shg);
+    shg.connect(this.sfxGain);
+    sh.start(t);
+    sh.stop(t + 1.05);
+  }
+
+  playTasbihFail() {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(155, t);
+    o.frequency.exponentialRampToValueAtTime(82, t + 0.34);
+    f.type = 'lowpass';
+    f.frequency.value = 320;
+    f.Q.value = 1.2;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0006, t + 0.36);
+    o.connect(f);
+    f.connect(g);
+    g.connect(this.sfxGain);
+    o.start(t);
+    o.stop(t + 0.4);
+    const buzz = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    buzz.type = 'square';
+    buzz.frequency.setValueAtTime(233, t);
+    buzz.frequency.setValueAtTime(247, t + 0.09);
+    bg.gain.setValueAtTime(0.0001, t);
+    bg.gain.exponentialRampToValueAtTime(0.035, t + 0.05);
+    bg.gain.exponentialRampToValueAtTime(0.0004, t + 0.3);
+    buzz.connect(bg);
+    bg.connect(this.sfxGain);
+    buzz.start(t + 0.06);
+    buzz.stop(t + 0.34);
+  }
+
   playWin() {
     if (!this.initialized) return;
     const t = this.ctx.currentTime;

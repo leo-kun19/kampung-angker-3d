@@ -11,8 +11,8 @@
   <title>Kampung Angker 3D — Malam Jumat Kliwon</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=20261230-5" />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cinzel:wght@600;800&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css?v=20261230-8" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
@@ -70,6 +70,8 @@
         <span id="mode-pill" class="pill mode">JALAN KAKI</span>
         <span id="timer-pill" class="pill timer">00:00</span>
         <span id="mp-pill" class="pill mp hidden">ROOM ---- • 1</span>
+        <span id="tasbih-pill" class="pill tasbih">📿 TASBIH SIAP</span>
+        <span id="banished-pill" class="pill banished">DIUSIR <b>0</b></span>
       </div>
       <div id="jimat-list"></div>
     </div>
@@ -98,6 +100,7 @@
       <span><b>E</b> Motor</span>
       <span><b>G</b> Ping</span>
       <span><b>R</b> Unstuck</span>
+      <span><b>Q / Klik Kanan</b> Tasbih</span>
       <span><b>Esc</b> Jeda</span>
     </div>
 
@@ -110,6 +113,7 @@
       </div>
       <div id="touch-look-zone"></div>
       <div id="touch-actions">
+        <button id="t-tasbih" class="touch-btn tasbih-btn">📿 TASBIH</button>
         <button id="t-light" class="touch-btn">SENTER</button>
         <button id="t-sprint" class="touch-btn">LARI</button>
         <button id="t-motor" class="touch-btn hidden">MOTOR</button>
@@ -124,7 +128,7 @@
       <div class="eyebrow">MALAM JUMAT KLIWON • 3D CO-OP</div>
       <h1>KAMPUNG ANGKER</h1>
       <p class="subtitle">
-        Kumpulkan <b>5 jimat pusaka</b> bersama teman atau solo sambil menghindari <b>Pocong</b>, <b>Kuntilanak</b>, dan <b>Genderuwo</b>.
+        Kumpulkan <b>5 jimat pusaka</b> sambil menghadapi <b>Pocong</b>, <b>Kuntilanak</b>, dan <b>Genderuwo</b> yang berkeliaran bebas. Gunakan <b>Senjata Tasbih</b> dengan membaca <b>Surah Al-Qur'an</b> yang benar untuk mengusir hantu!
       </p>
 
       <div class="role-row">
@@ -148,7 +152,8 @@
       <div class="controls-grid">
         <div><span>WASD / Panah</span>Gerak &amp; Kemudi</div>
         <div><span>Mouse / Drag</span>Arah Kamera</div>
-        <div><span>Klik / F</span>Senter On/Off</div>
+        <div><span>Klik Kiri / F</span>Senter On/Off</div>
+        <div><span>Q / Klik Kanan</span>Senjata Tasbih (Baca Surah)</div>
         <div><span>E / G</span>Motor / Ping Teman</div>
         <div><span>Shift / R</span>Lari / Unstuck</div>
         <div><span>Esc / M</span>Jeda / Mute</div>
@@ -164,6 +169,57 @@
       </div>
       <div class="credits-mini">
         Model 3D CC0 1.0 (Mint.gg): Kuntilanak, Pocong, Genderuwo, Motor. Mendukung iPad, iPhone, Android, &amp; Desktop.
+      </div>
+    </div>
+  </div>
+
+  <!-- Tasbih Surah Recitation Overlay -->
+  <div id="tasbih-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tasbih-ref">
+    <div class="overlay-card tasbih-card">
+      <div class="tasbih-head">
+        <div class="eyebrow tasbih-eyebrow">📿 SENJATA TASBIH • BACA SURAH AL-QUR'AN</div>
+        <span id="tasbih-timer-val" class="tasbih-timer-val">20s</span>
+      </div>
+      <div class="tasbih-timer-track"><div id="tasbih-timer-bar" class="tasbih-timer-bar"></div></div>
+
+      <div id="tasbih-ref" class="tasbih-ref">QS. Al-Ikhlas • Ayat 1</div>
+      <div id="tasbih-arabic" class="tasbih-arabic" dir="rtl" lang="ar">قُلْ هُوَ اللَّهُ أَحَدٌ</div>
+
+      <div id="tasbih-tabs" class="tasbih-tabs" role="tablist">
+        <button type="button" class="tasbih-tab active" data-mode="type">⌨️ Ketik Bacaan</button>
+        <button type="button" class="tasbih-tab" data-mode="voice">🎤 Baca Suara</button>
+        <button type="button" class="tasbih-tab" data-mode="chain">📜 Sambung Ayat</button>
+      </div>
+
+      <!-- Mode 1: Ketik Bacaan -->
+      <div id="tasbih-panel-type" class="tasbih-panel">
+        <p class="tasbih-hint">Tulis bacaan ayat di atas (Latin atau Arab) dengan benar untuk menyalakan Tasbih.</p>
+        <div class="tasbih-input-row">
+          <input id="tasbih-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Contoh: Qul huwallahu ahad" />
+          <button id="btn-tasbih-submit" type="button" class="btn-tasbih-fire">BACAKAN</button>
+        </div>
+      </div>
+
+      <!-- Mode 2: Baca Suara (Web Speech API) -->
+      <div id="tasbih-panel-voice" class="tasbih-panel hidden">
+        <p class="tasbih-hint">Tekan tombol mikrofon lalu bacakan ayat di atas dengan jelas (Arab / pelafalan Indonesia).</p>
+        <div class="tasbih-voice-box">
+          <button id="btn-tasbih-mic" type="button" class="btn-tasbih-mic">🎤 MULAI BACA SUARA</button>
+          <div id="tasbih-mic-status" class="tasbih-mic-status">Siap mendengarkan bacaanmu…</div>
+          <div id="tasbih-transcript" class="tasbih-transcript"></div>
+        </div>
+      </div>
+
+      <!-- Mode 3: Sambung Ayat -->
+      <div id="tasbih-panel-chain" class="tasbih-panel hidden">
+        <p class="tasbih-hint">Pilih <b>ayat lanjutan yang benar</b> setelah ayat di atas (<span id="tasbih-chain-latin"></span>):</p>
+        <div id="tasbih-choices" class="tasbih-choices"></div>
+      </div>
+
+      <div id="tasbih-feedback" class="tasbih-feedback hidden" role="alert"></div>
+
+      <div class="btn-row tasbih-actions">
+        <button id="btn-tasbih-cancel" type="button" class="btn-secondary small">BATAL [Esc]</button>
       </div>
     </div>
   </div>
@@ -232,6 +288,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20261230-7"></script>
+  <script type="module" src="./js/main.js?v=20261230-8"></script>
 </body>
 </html>

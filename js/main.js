@@ -2,17 +2,18 @@
 import * as THREE from 'three';
 import {
   HALF_WORLD, ROAD_CENTERS, ROAD_WIDTH, MOSQUE, CEMETERY, JIMAT_DEFS,
-  PLAYER_CFG, MOTOR_CFG, GHOST_CFG, GRAPHICS_PRESETS,
+  PLAYER_CFG, MOTOR_CFG, GHOST_CFG, TASBIH_CFG, GRAPHICS_PRESETS,
   detectIsTouch, loadSettings, saveSettings, loadBestTime, saveBestTime, formatTime,
-} from './config.js?v=20261230-7';
+} from './config.js?v=20261230-8';
 import { SpatialCollision } from './collision.js';
 import { createTextures } from './textures.js';
-import { AudioManager } from './audio.js?v=20261230-3';
+import { AudioManager } from './audio.js?v=20261230-8';
 import { createGhostMesh, createMotorMesh, createJimatMesh } from './entities.js';
 import { buildWorld } from './world.js?v=20261230-5';
 import { preloadSketchfabAssets, instantiateAsset } from './assets.js';
 import { autoRigGhost, updateGhostRig } from './autorig.js?v=20261230-6';
 import { MultiplayerClient, ROLES } from './multiplayer.js';
+import { validateRecitation, pickRecitationChallenge, pickContinuationChallenge } from './quran.js?v=20261230-8';
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -120,6 +121,68 @@ const GHOST_SPAWN_TYPES = [
   'kunti', 'kunti', 'kunti', 'kunti',
   'genderuwo', 'genderuwo', 'genderuwo',
 ];
+let glbAssetsReady = false;
+
+// Pick a free-roam destination anywhere on the map (roads preferred so ghosts
+// visibly glide along village streets), never inside the Mosque safe zone.
+function pickFreeRoamTarget(g) {
+  const limit = HALF_WORLD - 10;
+  let bestX = g.x;
+  let bestZ = g.z;
+  let found = false;
+  for (let t = 0; t < 40; t++) {
+    let x;
+    let z;
+    if (Math.random() < 0.45) {
+      const rc = ROAD_CENTERS[(Math.random() * ROAD_CENTERS.length) | 0];
+      const jitter = Math.random() * 4 - 2;
+      if (Math.random() < 0.5) {
+        x = (Math.random() * 2 - 1) * limit;
+        z = rc + jitter;
+      } else {
+        x = rc + jitter;
+        z = (Math.random() * 2 - 1) * limit;
+      }
+    } else {
+      x = (Math.random() * 2 - 1) * limit;
+      z = (Math.random() * 2 - 1) * limit;
+    }
+    x = Math.max(-limit, Math.min(limit, x));
+    z = Math.max(-limit, Math.min(limit, z));
+    if (Math.hypot(x - MOSQUE.x, z - MOSQUE.z) <= MOSQUE.safeRadius + 10) continue;
+    if (col.isBlocked(x, z, 0.9)) continue;
+    const d = Math.hypot(x - g.x, z - g.z);
+    if (d < 26) continue;
+    bestX = x;
+    bestZ = z;
+    found = true;
+    if (d <= 115 || t >= 25) break;
+  }
+  if (!found) {
+    // Fallback: nudge outward from the Mosque courtyard direction.
+    bestX = Math.max(-limit, Math.min(limit, g.x + (g.x >= 0 ? 34 : -34)));
+    bestZ = Math.max(-limit, Math.min(limit, g.z + (g.z >= 0 ? 26 : -26)));
+  }
+  g.targetX = bestX;
+  g.targetZ = bestZ;
+  g.roamTimer = 10 + Math.random() * 14;
+  g.stuckTimer = 0;
+  g.stuckCheckAccum = 0;
+}
+
+// Swap every ghost's procedural body for its rigged Mint.gg GLB (keeps bind matrix valid).
+function upgradeGhostsWithGlb() {
+  for (const g of ghosts) {
+    const targetH = g.type === 'genderuwo' ? 3.25 : g.type === 'kunti' ? 2.35 : 2.15;
+    const glbMesh = instantiateAsset(g.type, targetH);
+    if (!glbMesh) continue;
+    g.mesh.clear();
+    g.mesh.add(glbMesh);
+    g.mesh.updateMatrixWorld(true);
+    g.rig = autoRigGhost(glbMesh, g.type);
+  }
+}
+
 function buildGhosts() {
   ghosts.forEach((g) => scene.remove(g.mesh));
   ghosts.length = 0;
@@ -128,24 +191,24 @@ function buildGhosts() {
     const mesh = createGhostMesh(type, tex.glow);
     let x = 0;
     let z = 0;
-    if (i < 3) {
-      // Cemetery guardians
-      x = CEMETERY.x + (i - 1) * 10;
-      z = CEMETERY.z + (i % 2 === 0 ? 8 : -8);
+    if (i === 0) {
+      // Single cemetery guardian; the rest roams the whole village.
+      x = CEMETERY.x;
+      z = CEMETERY.z + 8;
     } else {
       let tries = 0;
       do {
-        x = (Math.random() - 0.5) * (HALF_WORLD * 1.75);
-        z = (Math.random() - 0.5) * (HALF_WORLD * 1.75);
+        x = (Math.random() * 2 - 1) * (HALF_WORLD - 14);
+        z = (Math.random() * 2 - 1) * (HALF_WORLD - 14);
         tries++;
       } while (
-        tries < 60 &&
-        (Math.hypot(x - MOSQUE.x, z - MOSQUE.z) < 42 || col.isBlocked(x, z, 1.0))
+        tries < 80 &&
+        (Math.hypot(x - MOSQUE.x, z - MOSQUE.z) < 40 || col.isBlocked(x, z, 1.0))
       );
     }
     mesh.position.set(x, 0, z);
     scene.add(mesh);
-    ghosts.push({
+    const ghost = {
       type,
       cfg: GHOST_CFG[type],
       mesh,
@@ -154,20 +217,29 @@ function buildGhosts() {
       homeX: x,
       homeZ: z,
       yaw: Math.random() * Math.PI * 2,
-      state: 'PATROL', // PATROL | INVESTIGATE | CHASE | RETREAT | COOLDOWN
+      state: 'ROAM', // ROAM | INVESTIGATE | CHASE | RETREAT | COOLDOWN | BANISHED
       stateTimer: 0,
       targetX: x,
       targetZ: z,
       phase: Math.random() * 10,
       cd: 0,
       soundCd: 4 + Math.random() * 8,
-    });
+      roamTimer: 0,
+      stuckTimer: 0,
+      stuckCheckAccum: 0,
+      lastX: x,
+      lastZ: z,
+      banishTimer: 0,
+    };
+    ghosts.push(ghost);
+    pickFreeRoamTarget(ghost);
   });
+  if (glbAssetsReady) upgradeGhostsWithGlb();
 }
 
 // ---------- Game State ----------
 const state = {
-  mode: 'title', // title | playing | paused | won | lost
+  mode: 'title', // title | playing | paused | reciting | won | lost
   openedPauseFromTitle: false,
   elapsed: 0,
   toastTimer: 0,
@@ -201,6 +273,21 @@ const state = {
     yaw: 0, // facing +Z
     speed: 0,
     wheelAngle: 0,
+  },
+  banished: 0,
+  tasbih: {
+    cooldown: 0,
+    shieldTimer: 0,
+    waveTimer: 0,
+    waveOriginX: 0,
+    waveOriginZ: 0,
+    activeMode: 'type', // 'voice' | 'type' | 'chain'
+    challenge: null,
+    chainChallenge: null,
+    lastVerseId: null,
+    reciteTimer: 0,
+    listening: false,
+    pendingClose: null,
   },
 };
 
@@ -361,6 +448,14 @@ function resetGame() {
   state.scareFromHit = false;
   hideJumpscare();
   state.jumpscares = 0;
+  state.banished = 0;
+  state.tasbih.cooldown = 0;
+  state.tasbih.shieldTimer = 0;
+  state.tasbih.waveTimer = 0;
+  if (typeof closeTasbihModal === 'function') closeTasbihModal(false);
+  if (tasbihWaveRing) tasbihWaveRing.visible = false;
+  if (tasbihWaveDome) tasbihWaveDome.visible = false;
+  if (tasbihLight) tasbihLight.intensity = 0;
   state.player.x = MOSQUE.courtyardX;
   state.player.z = MOSQUE.courtyardZ + 7;
   state.player.yaw = Math.PI;
@@ -390,6 +485,526 @@ function resetGame() {
   damageFlash.style.opacity = '0';
   updateHUD(true);
 }
+
+// ---------- 3D Tasbih (Senjata) + Gelombang Cahaya ----------
+let tasbihRig = null;
+let tasbihBeadMat = null;
+let tasbihGoldMat = null;
+let tasbihWaveRing = null;
+let tasbihWaveDome = null;
+let tasbihLight = null;
+
+function buildTasbihAssets() {
+  if (tasbihRig || !camera || !scene) return;
+
+  tasbihBeadMat = new THREE.MeshStandardMaterial({
+    color: 0x2f7d5a,
+    emissive: 0x1f9d6b,
+    emissiveIntensity: 0.55,
+    roughness: 0.35,
+    metalness: 0.15,
+  });
+  tasbihGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xffd166,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.7,
+    roughness: 0.25,
+    metalness: 0.85,
+  });
+
+  tasbihRig = new THREE.Group();
+  tasbihRig.position.set(0.30, -0.25, -0.50);
+  tasbihRig.rotation.set(-0.35, -0.5, 0.2);
+
+  const beadGeo = new THREE.SphereGeometry(0.015, 8, 6);
+  const imamGeo = new THREE.SphereGeometry(0.021, 10, 8);
+
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const bead = new THREE.Mesh(beadGeo, tasbihBeadMat);
+    bead.position.set(Math.cos(a) * 0.085, Math.sin(a) * 0.12, 0);
+    tasbihRig.add(bead);
+  }
+
+  const imam = new THREE.Mesh(imamGeo, tasbihGoldMat);
+  imam.position.set(0, -0.14, 0);
+  tasbihRig.add(imam);
+
+  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.001, 0.08, 5), tasbihGoldMat);
+  tassel.position.set(0, -0.205, 0);
+  tasbihRig.add(tassel);
+
+  tasbihRig.visible = false;
+  camera.add(tasbihRig);
+
+  tasbihWaveRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1, 0.08, 8, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0xfde68a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  tasbihWaveRing.rotation.x = Math.PI / 2;
+  tasbihWaveRing.visible = false;
+  scene.add(tasbihWaveRing);
+
+  tasbihWaveDome = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 16, 12),
+    new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  tasbihWaveDome.visible = false;
+  scene.add(tasbihWaveDome);
+
+  tasbihLight = new THREE.PointLight(0xffd778, 0, 36);
+  scene.add(tasbihLight);
+}
+
+function triggerTasbihWave(x, z) {
+  buildTasbihAssets();
+  state.tasbih.waveTimer = 0.85;
+  state.tasbih.waveOriginX = x;
+  state.tasbih.waveOriginZ = z;
+  if (tasbihWaveRing) {
+    tasbihWaveRing.position.set(x, 1.0, z);
+    tasbihWaveRing.scale.setScalar(1);
+    tasbihWaveRing.material.opacity = 0.85;
+    tasbihWaveRing.visible = true;
+  }
+  if (tasbihWaveDome) {
+    tasbihWaveDome.position.set(x, 1.0, z);
+    tasbihWaveDome.scale.setScalar(1);
+    tasbihWaveDome.material.opacity = 0.35;
+    tasbihWaveDome.visible = true;
+  }
+  if (tasbihLight) {
+    tasbihLight.position.set(x, 1.6, z);
+    tasbihLight.intensity = 12;
+  }
+}
+
+function updateTasbihVisuals(dt) {
+  buildTasbihAssets();
+  const t = state.tasbih;
+
+  if (state.mode === 'playing') {
+    t.cooldown = Math.max(0, t.cooldown - dt);
+    t.shieldTimer = Math.max(0, t.shieldTimer - dt);
+  }
+
+  if (tasbihRig) {
+    const showRig = state.mode === 'playing' || state.mode === 'reciting';
+    tasbihRig.visible = showRig;
+    if (showRig) {
+      const now = performance.now() * 0.001;
+      tasbihRig.position.y = -0.25 + Math.sin(now * 1.7) * 0.006;
+      tasbihRig.rotation.z = 0.2 + Math.sin(now * 1.1) * 0.035;
+      let glow = 0.55;
+      if (t.shieldTimer > 0) glow = 0.85 + Math.sin(now * 9) * 0.35;
+      else if (t.cooldown > 0) glow = 0.18;
+      if (tasbihBeadMat) {
+        tasbihBeadMat.emissiveIntensity = glow;
+        tasbihBeadMat.emissive.setHex(t.shieldTimer > 0 ? 0x34d399 : 0x1f9d6b);
+      }
+      if (tasbihGoldMat) tasbihGoldMat.emissiveIntensity = t.shieldTimer > 0 ? 1.1 : glow * 0.85;
+    }
+  }
+
+  if (t.waveTimer > 0) {
+    t.waveTimer = Math.max(0, t.waveTimer - dt);
+    const k = 1 - t.waveTimer / 0.85;
+    const sc = 1 + (TASBIH_CFG.range - 1) * k;
+    if (tasbihWaveRing) {
+      tasbihWaveRing.scale.setScalar(sc);
+      tasbihWaveRing.material.opacity = Math.max(0, 0.85 * (1 - k));
+      tasbihWaveRing.visible = t.waveTimer > 0;
+    }
+    if (tasbihWaveDome) {
+      tasbihWaveDome.scale.setScalar(sc * 0.85);
+      tasbihWaveDome.material.opacity = Math.max(0, 0.35 * (1 - k));
+      tasbihWaveDome.visible = t.waveTimer > 0;
+    }
+    if (tasbihLight) tasbihLight.intensity = Math.max(0, 12 * (1 - k));
+    if (t.waveTimer <= 0) {
+      if (tasbihWaveRing) tasbihWaveRing.visible = false;
+      if (tasbihWaveDome) tasbihWaveDome.visible = false;
+      if (tasbihLight) tasbihLight.intensity = 0;
+    }
+  }
+}
+
+// ---------- Senjata Tasbih: Modal Tilawah Surah ----------
+let tasbihRecog = null;
+
+// quran.js verses carry surah/ayat but no display label — derive a stable ref label.
+function tasbihRef(v) {
+  if (!v) return '';
+  if (v.ref) return v.ref;
+  v.ref = `${v.surah} ${v.ayat}`;
+  return v.ref;
+}
+
+function banishGhost(g) {
+  if (!g || g.state === 'BANISHED') return;
+  g.state = 'BANISHED';
+  g.banishTimer = TASBIH_CFG.banishDuration;
+  g.mesh.visible = false;
+  g.cd = 2.0;
+  state.banished += 1;
+}
+
+function tasbihSetFeedback(text, kind) {
+  const el = $('tasbih-feedback');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.remove('ok', 'err');
+  el.classList.toggle('hidden', !text);
+  if (kind) el.classList.add(kind);
+}
+
+function openTasbihModal() {
+  if (state.mode !== 'playing') return;
+  const t = state.tasbih;
+  if (t.cooldown > 0) {
+    audio.playClick();
+    showToast(`Tasbih sedang mengisi energi (${Math.ceil(t.cooldown)}d).`, false, 2.0);
+    return;
+  }
+  if (t.pendingClose) {
+    clearTimeout(t.pendingClose);
+    t.pendingClose = null;
+  }
+
+  state.mode = 'reciting';
+  resetKeys();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  audio.playTasbihBead();
+  audio.silenceDynamic();
+
+  t.reciteTimer = TASBIH_CFG.reciteTimeLimit;
+  t.challenge = pickRecitationChallenge(t.lastVerseId);
+  t.chainChallenge = pickContinuationChallenge(t.lastVerseId);
+  tasbihRef(t.challenge);
+  if (t.chainChallenge) {
+    tasbihRef(t.chainChallenge.promptVerse);
+    tasbihRef(t.chainChallenge.correctVerse);
+    (t.chainChallenge.choices || []).forEach(tasbihRef);
+  }
+  t.lastVerseId = t.challenge.id;
+
+  tasbihSetFeedback('', null);
+  $('tasbih-transcript').textContent = '';
+  $('tasbih-input').value = '';
+  $('tasbih-mic-status').textContent = isTouch ? 'Tekan tombol mikrofon lalu ucapkan ayat.' : 'Tekan tombol mikrofon lalu ucapkan ayat.';
+
+  setTasbihMode(t.activeMode || 'type');
+  $('tasbih-overlay').classList.remove('hidden');
+  const bar = $('tasbih-timer-bar');
+  if (bar) {
+    bar.style.width = '100%';
+    bar.classList.remove('low');
+  }
+}
+
+function setTasbihMode(mode) {
+  const t = state.tasbih;
+  t.activeMode = mode;
+  if (t.listening) stopTasbihMic();
+
+  const tabs = $('tasbih-tabs');
+  if (tabs) {
+    tabs.querySelectorAll('[data-mode]').forEach((btn) => {
+      const on = btn.dataset.mode === mode;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+  ['voice', 'type', 'chain'].forEach((m) => {
+    const panel = $(`tasbih-panel-${m}`);
+    if (panel) panel.classList.toggle('hidden', m !== mode);
+  });
+
+  const feedback = $('tasbih-feedback');
+  if (feedback && !t.pendingClose && state.mode === 'reciting') tasbihSetFeedback('', null);
+
+  if (mode === 'chain') {
+    const cc = t.chainChallenge;
+    if (!cc) return;
+    $('tasbih-ref').textContent = `${cc.promptVerse.ref} — Pilih Ayat Selanjutnya`;
+    $('tasbih-arabic').textContent = cc.promptVerse.arabic;
+    $('tasbih-chain-latin').textContent = cc.promptVerse.latin;
+    const wrap = $('tasbih-choices');
+    wrap.innerHTML = '';
+    for (const choice of cc.choices || []) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tasbih-choice';
+      const ar = document.createElement('span');
+      ar.className = 'choice-ar';
+      ar.dir = 'rtl';
+      ar.textContent = choice.arabic;
+      const lat = document.createElement('span');
+      lat.className = 'choice-lat';
+      lat.textContent = `${choice.ref} — ${choice.latin}`;
+      btn.appendChild(ar);
+      btn.appendChild(lat);
+      btn.addEventListener('click', () => handleTasbihChoice(choice, btn));
+      wrap.appendChild(btn);
+    }
+    return;
+  }
+
+  const ch = t.challenge;
+  if (!ch) return;
+  $('tasbih-ref').textContent = ch.ref;
+  $('tasbih-arabic').textContent = ch.arabic;
+
+  if (mode === 'type') {
+    if (!isTouch) {
+      setTimeout(() => {
+        const inp = $('tasbih-input');
+        if (inp && state.mode === 'reciting') inp.focus();
+      }, 40);
+    }
+  } else if (mode === 'voice') {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = $('btn-tasbih-mic');
+    const status = $('tasbih-mic-status');
+    if (!SR) {
+      if (status) {
+        status.textContent = 'Browser ini tidak mendukung Web Speech API. Gunakan tab Ketik Bacaan atau Sambung Ayat.';
+      }
+      if (micBtn) micBtn.disabled = true;
+    } else if (micBtn) {
+      micBtn.disabled = false;
+      if (status) status.textContent = 'Tekan tombol mikrofon lalu ucapkan ayat.';
+    }
+  }
+}
+
+function closeTasbihModal(resumePlaying = true) {
+  const t = state.tasbih;
+  if (t.pendingClose) {
+    clearTimeout(t.pendingClose);
+    t.pendingClose = null;
+  }
+  stopTasbihMic();
+  const ov = $('tasbih-overlay');
+  if (ov) ov.classList.add('hidden');
+  if (resumePlaying && state.mode === 'reciting') {
+    state.mode = 'playing';
+  }
+}
+
+function submitTasbihType() {
+  const t = state.tasbih;
+  if (state.mode !== 'reciting' || t.pendingClose) return;
+  const inp = $('tasbih-input');
+  const res = validateRecitation(inp ? inp.value : '', t.challenge);
+  if (res && res.ok) {
+    triggerTasbihSuccess(t.challenge.ref);
+  } else {
+    triggerTasbihFail((res && res.reason) || 'Bacaan belum sesuai ayat.');
+  }
+}
+
+function handleTasbihChoice(choice, btn) {
+  const t = state.tasbih;
+  if (state.mode !== 'reciting' || t.pendingClose) return;
+  const wrap = $('tasbih-choices');
+  if (wrap) wrap.querySelectorAll('.tasbih-choice').forEach((b) => { b.disabled = true; });
+  if (!t.chainChallenge) return;
+  if (choice.id === t.chainChallenge.correctVerse.id) {
+    if (btn) btn.classList.add('correct');
+    triggerTasbihSuccess(choice.ref || t.chainChallenge.correctVerse.ref);
+  } else {
+    if (btn) btn.classList.add('wrong');
+    triggerTasbihFail('Ayat sambungan salah! Bacaan harus benar untuk menyalakan Tasbih.');
+  }
+}
+
+function startTasbihMic() {
+  const t = state.tasbih;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR || state.mode !== 'reciting' || t.pendingClose) return;
+  if (t.listening) return;
+
+  try {
+    const rec = new SR();
+    rec.lang = 'ar-SA';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 3;
+    tasbihRecog = rec;
+
+    rec.onstart = () => {
+      t.listening = true;
+      const btn = $('btn-tasbih-mic');
+      if (btn) btn.classList.add('listening');
+      const status = $('tasbih-mic-status');
+      if (status) status.textContent = 'Mendengarkan... ucapkan ayat dengan jelas.';
+    };
+
+    rec.onresult = (ev) => {
+      const result = ev.results[ev.results.length - 1];
+      if (!result) return;
+      const alts = [];
+      for (let i = 0; i < result.length; i++) {
+        if (result[i] && result[i].transcript) alts.push(result[i].transcript);
+      }
+      const transcriptEl = $('tasbih-transcript');
+      if (transcriptEl) transcriptEl.textContent = alts[0] || '';
+      if (!result.isFinal) return;
+
+      const ch = state.tasbih.challenge;
+      for (const alt of alts) {
+        const res = validateRecitation(alt, ch);
+        if (res && res.ok) {
+          stopTasbihMic();
+          triggerTasbihSuccess(ch.ref);
+          return;
+        }
+      }
+      stopTasbihMic();
+      tasbihSetFeedback('Bacaan belum sesuai ayat. Coba ucapkan lagi atau pakai tab Ketik/Sambung Ayat.', 'err');
+    };
+
+    rec.onerror = () => {
+      t.listening = false;
+      tasbihRecog = null;
+      const btn = $('btn-tasbih-mic');
+      if (btn) btn.classList.remove('listening');
+      const status = $('tasbih-mic-status');
+      if (status) status.textContent = 'Mikrofon tidak dapat digunakan. Coba lagi atau pakai Ketik Bacaan.';
+    };
+
+    rec.onend = () => {
+      t.listening = false;
+      tasbihRecog = null;
+      const btn = $('btn-tasbih-mic');
+      if (btn) btn.classList.remove('listening');
+      if (state.mode === 'reciting' && !state.tasbih.pendingClose) {
+        const status = $('tasbih-mic-status');
+        if (status) status.textContent = 'Tekan tombol mikrofon lalu ucapkan ayat.';
+      }
+    };
+
+    rec.start();
+    t.listening = true;
+    const btn = $('btn-tasbih-mic');
+    if (btn) btn.classList.add('listening');
+  } catch (err) {
+    t.listening = false;
+    tasbihRecog = null;
+  }
+}
+
+function stopTasbihMic() {
+  const t = state.tasbih;
+  t.listening = false;
+  const btn = $('btn-tasbih-mic');
+  if (btn) btn.classList.remove('listening');
+  if (tasbihRecog) {
+    try { tasbihRecog.stop(); } catch (err) { /* ignore */ }
+    tasbihRecog = null;
+  }
+}
+
+function triggerTasbihSuccess(refLabel) {
+  const t = state.tasbih;
+  stopTasbihMic();
+  audio.playTasbihSuccess();
+
+  const fb = $('tasbih-feedback');
+  if (fb) {
+    fb.classList.remove('hidden', 'err');
+    fb.classList.add('ok');
+    fb.textContent = `✓ Bacaan benar (${refLabel})! Cahaya Tasbih menyala!`;
+  }
+
+  const p = state.player;
+  t.cooldown = TASBIH_CFG.cooldown;
+  p.hp = Math.min(100, p.hp + TASBIH_CFG.healOnSuccess);
+  triggerTasbihWave(p.x, p.z);
+
+  let banishedNow = 0;
+  for (const g of ghosts) {
+    if (g.state === 'BANISHED') continue;
+    if (Math.hypot(g.x - p.x, g.z - p.z) <= TASBIH_CFG.range) {
+      banishGhost(g);
+      banishedNow++;
+    }
+  }
+
+  if (banishedNow === 0) {
+    let best = null;
+    let bestD = TASBIH_CFG.fallbackRange;
+    for (const g of ghosts) {
+      if (g.state === 'BANISHED') continue;
+      const d = Math.hypot(g.x - p.x, g.z - p.z);
+      if (d <= bestD) {
+        best = g;
+        bestD = d;
+      }
+    }
+    if (best) {
+      banishGhost(best);
+      banishedNow++;
+    }
+  }
+
+  for (const g of ghosts) {
+    if (g.state === 'BANISHED') continue;
+    if (Math.hypot(g.x - p.x, g.z - p.z) <= TASBIH_CFG.retreatRange) {
+      g.state = 'RETREAT';
+      g.stateTimer = 5.5;
+    }
+  }
+
+  if (banishedNow > 0) {
+    showToast(`📿 Cahaya Tasbih mengusir ${banishedNow} hantu! (+${TASBIH_CFG.healOnSuccess} Nyawa)`, false, 3.0);
+  } else {
+    t.shieldTimer = TASBIH_CFG.shieldDuration;
+    showToast(`📿 Bacaan benar! Perisai Tasbih aktif ${TASBIH_CFG.shieldDuration}d — mengusir hantu berikutnya!`, false, 3.0);
+  }
+
+  t.pendingClose = setTimeout(() => {
+    t.pendingClose = null;
+    closeTasbihModal(true);
+  }, 450);
+}
+
+function triggerTasbihFail(reason) {
+  const t = state.tasbih;
+  stopTasbihMic();
+  audio.playTasbihFail();
+
+  const fb = $('tasbih-feedback');
+  if (fb) {
+    fb.classList.remove('hidden', 'ok');
+    fb.classList.add('err');
+    fb.textContent = `✕ ${reason}`;
+  }
+
+  t.cooldown = TASBIH_CFG.failCooldown;
+  showToast(`Bacaan salah! Tasbih gagal menyala (${TASBIH_CFG.failCooldown}d cooldown).`, true, 2.6);
+
+  t.pendingClose = setTimeout(() => {
+    t.pendingClose = null;
+    closeTasbihModal(true);
+  }, 850);
+}
+
+buildTasbihAssets();
 
 function applyGraphicsSettings() {
   const preset = GRAPHICS_PRESETS[settings.quality] || GRAPHICS_PRESETS.medium;
@@ -469,6 +1084,7 @@ function togglePause(fromTitle = false) {
 }
 
 function finishGame(won) {
+  closeTasbihModal(false);
   state.mode = won ? 'won' : 'lost';
   resetKeys();
   audio.silenceDynamic();
@@ -500,6 +1116,7 @@ function finishGame(won) {
   $('end-stats').innerHTML = `
     <div class="end-stat">WAKTU<b>${formatTime(state.elapsed)}</b></div>
     <div class="end-stat">JIMAT<b>${state.player.got}/5</b></div>
+    <div class="end-stat">HANTU DIUSIR<b>${state.banished}</b></div>
     <div class="end-stat">JUMP-SCARE<b>${state.jumpscares}x</b></div>
     <div class="end-stat">TERBAIK<b>${best !== null ? formatTime(best) : '--:--'}</b></div>
   `;
@@ -565,6 +1182,13 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
+  if (state.mode === 'reciting') {
+    if (k === 'escape') {
+      e.preventDefault();
+      closeTasbihModal(true);
+    }
+    return;
+  }
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   keys.add(k);
 
@@ -585,6 +1209,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'f') toggleLight();
   else if (k === 'e') toggleMotor();
   else if (k === 'r') unstuckMotor();
+  else if (k === 'q') openTasbihModal();
 });
 
 window.addEventListener('keyup', (e) => {
@@ -592,8 +1217,17 @@ window.addEventListener('keyup', (e) => {
 });
 
 // Pointer Lock + Drag-to-look fallback
+canvas.addEventListener('contextmenu', (e) => {
+  if (state.mode === 'playing') e.preventDefault();
+});
+
 canvas.addEventListener('mousedown', (e) => {
   if (state.mode !== 'playing' || isTouch) return;
+  if (e.button === 2) {
+    e.preventDefault();
+    openTasbihModal();
+    return;
+  }
   audio.resume();
   if (document.pointerLockElement === canvas) {
     if (e.button === 0) toggleLight();
@@ -760,6 +1394,25 @@ $('opt-reduce-scare').addEventListener('change', (e) => {
   saveSettings(settings);
 });
 
+// Tasbih weapon UI bindings
+$('t-tasbih').addEventListener('click', openTasbihModal);
+$('tasbih-pill').addEventListener('click', openTasbihModal);
+$('btn-tasbih-cancel').addEventListener('click', () => closeTasbihModal(true));
+$('btn-tasbih-submit').addEventListener('click', submitTasbihType);
+$('tasbih-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    submitTasbihType();
+  }
+});
+$('btn-tasbih-mic').addEventListener('click', () => {
+  if (state.tasbih.listening) stopTasbihMic();
+  else startTasbihMic();
+});
+$('tasbih-tabs').querySelectorAll('button[data-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => setTasbihMode(btn.dataset.mode));
+});
+
 // ---------- Update ----------
 function updatePlayerAndMotor(dt) {
   const p = state.player;
@@ -924,6 +1577,31 @@ function updateGhosts(dt) {
   let nearest = 999;
 
   for (const g of ghosts) {
+    // Banished ghosts are inert, invisible, and respawn far away when the timer expires.
+    if (g.state === 'BANISHED') {
+      g.banishTimer -= dt;
+      g.mesh.visible = false;
+      if (g.banishTimer <= 0) {
+        let x = g.x;
+        let z = g.z;
+        for (let t = 0; t < 60; t++) {
+          x = (Math.random() * 2 - 1) * (HALF_WORLD - 14);
+          z = (Math.random() * 2 - 1) * (HALF_WORLD - 14);
+          if (Math.hypot(x - MOSQUE.x, z - MOSQUE.z) < MOSQUE.safeRadius + 10) continue;
+          if (col.isBlocked(x, z, 1.0)) continue;
+          if (Math.hypot(x - p.x, z - p.z) > 65) break;
+        }
+        g.x = x;
+        g.z = z;
+        g.lastX = x;
+        g.lastZ = z;
+        g.state = 'ROAM';
+        g.cd = 2.0;
+        pickFreeRoamTarget(g);
+      }
+      continue;
+    }
+
     g.phase += dt;
     g.cd = Math.max(0, g.cd - dt);
     g.soundCd -= dt;
@@ -932,6 +1610,16 @@ function updateGhosts(dt) {
     const dz = p.z - g.z;
     const dist = Math.hypot(dx, dz) || 0.001;
     if (dist < nearest) nearest = dist;
+
+    // Sacred Shield: the next ghost to come close is banished automatically.
+    if (state.tasbih.shieldTimer > 0 && !p.inSafe && dist < 14) {
+      state.tasbih.shieldTimer = 0;
+      banishGhost(g);
+      triggerTasbihWave(p.x, p.z);
+      audio.playTasbihSuccess();
+      showToast(`📿 Perisai Tasbih menyala! ${g.cfg.label} terusir!`, false, 3.0);
+      continue;
+    }
 
     // Spatial sound cues
     if (g.soundCd <= 0 && dist < 52) {
@@ -950,16 +1638,22 @@ function updateGhosts(dt) {
       }
     }
 
-    // 5-state AI transitions
+    // 6-state AI transitions
     if (g.state === 'COOLDOWN') {
       g.stateTimer -= dt;
-      if (g.stateTimer <= 0) g.state = 'PATROL';
+      if (g.stateTimer <= 0) {
+        g.state = 'ROAM';
+        pickFreeRoamTarget(g);
+      }
     } else if (lit && g.type !== 'genderuwo') {
       g.state = 'RETREAT';
       g.stateTimer = 1.6;
     } else if (g.state === 'RETREAT') {
       g.stateTimer -= dt;
-      if (g.stateTimer <= 0) g.state = 'PATROL';
+      if (g.stateTimer <= 0) {
+        g.state = 'ROAM';
+        pickFreeRoamTarget(g);
+      }
     } else if (p.inSafe && dist < MOSQUE.safeRadius + 6) {
       g.state = 'RETREAT';
       g.stateTimer = 1.2;
@@ -973,7 +1667,8 @@ function updateGhosts(dt) {
     } else if (g.state === 'INVESTIGATE') {
       g.stateTimer -= dt;
       if (g.stateTimer <= 0 || Math.hypot(g.targetX - g.x, g.targetZ - g.z) < 2) {
-        g.state = 'PATROL';
+        g.state = 'ROAM';
+        pickFreeRoamTarget(g);
       }
     }
 
@@ -997,18 +1692,25 @@ function updateGhosts(dt) {
       moveX = tx / td;
       moveZ = tz / td;
       spd = g.cfg.speed * 0.9;
-    } else if (g.state === 'PATROL') {
+    } else if (g.state === 'ROAM') {
+      g.roamTimer -= dt;
+      g.stuckCheckAccum = (g.stuckCheckAccum || 0) + dt;
+      if (g.stuckCheckAccum >= 1.0) {
+        if (Math.hypot(g.x - g.lastX, g.z - g.lastZ) < 0.45) pickFreeRoamTarget(g);
+        g.lastX = g.x;
+        g.lastZ = g.z;
+        g.stuckCheckAccum = 0;
+      }
       const tx = g.targetX - g.x;
       const tz = g.targetZ - g.z;
-      const td = Math.hypot(tx, tz);
-      if (td < 2.2) {
-        g.targetX = g.homeX + (Math.random() - 0.5) * 32;
-        g.targetZ = g.homeZ + (Math.random() - 0.5) * 32;
+      const td = Math.hypot(tx, tz) || 0.001;
+      if (td < 3.2 || g.roamTimer <= 0) {
+        pickFreeRoamTarget(g);
       } else {
         moveX = tx / td;
         moveZ = tz / td;
       }
-      spd = g.cfg.speed * 0.6;
+      spd = g.cfg.speed * 0.78;
     }
 
     if (moveX !== 0 || moveZ !== 0) {
@@ -1215,6 +1917,7 @@ function drawMinimap() {
 
   // Nearby ghosts (radar tension)
   for (const g of ghosts) {
+    if (g.state === 'BANISHED') continue;
     const d = Math.hypot(g.x - p.x, g.z - p.z);
     if (d > 58) continue;
     mmCtx.fillStyle = g.type === 'genderuwo' ? '#ff2a2a' : g.type === 'kunti' ? '#e6a8ff' : '#d8d8d8';
@@ -1254,6 +1957,27 @@ function updateHUD(force = false) {
   $('bat-bar').style.width = `${p.battery}%`;
   $('bat-val').textContent = Math.round(p.battery);
   $('jimat-pill').innerHTML = `JIMAT <b>${p.got}/5</b>`;
+  $('banished-pill').innerHTML = `DIUSIR <b>${state.banished}</b>`;
+  const tasbihPill = $('tasbih-pill');
+  const tTasbih = $('t-tasbih');
+  if (state.tasbih.shieldTimer > 0) {
+    tasbihPill.textContent = `📿 PERISAI ${Math.ceil(state.tasbih.shieldTimer)}d`;
+    tasbihPill.classList.add('shield');
+    tasbihPill.classList.remove('cooldown');
+    tTasbih.textContent = `📿 ${Math.ceil(state.tasbih.shieldTimer)}d`;
+    tTasbih.classList.remove('cooldown');
+  } else if (state.tasbih.cooldown > 0) {
+    tasbihPill.textContent = `📿 ${Math.ceil(state.tasbih.cooldown)}d`;
+    tasbihPill.classList.remove('shield');
+    tasbihPill.classList.add('cooldown');
+    tTasbih.textContent = `📿 ${Math.ceil(state.tasbih.cooldown)}d`;
+    tTasbih.classList.add('cooldown');
+  } else {
+    tasbihPill.textContent = isTouch ? '📿 TASBIH SIAP' : '📿 TASBIH [Q]';
+    tasbihPill.classList.remove('shield', 'cooldown');
+    tTasbih.textContent = '📿 TASBIH';
+    tTasbih.classList.remove('cooldown');
+  }
   $('mode-pill').textContent = p.onMotor ? 'MOTOR' : 'JALAN KAKI';
   $('timer-pill').textContent = formatTime(state.elapsed);
   safeBadge.classList.toggle('hidden', !p.inSafe);
@@ -1296,6 +2020,7 @@ function loop(now) {
     damageFlash.style.opacity = String(state.damageFlash * 0.72);
   }
   updateJumpscareRig(dt);
+  updateTasbihVisuals(dt);
 
   if (state.mode === 'playing') {
     state.elapsed += dt;
@@ -1328,6 +2053,19 @@ function loop(now) {
       }
       updateHUD();
     }
+  } else if (state.mode === 'reciting') {
+    state.tasbih.reciteTimer -= dt;
+    const ratio = Math.max(0, state.tasbih.reciteTimer / TASBIH_CFG.reciteTimeLimit);
+    const bar = $('tasbih-timer-bar');
+    const val = $('tasbih-timer-val');
+    bar.style.width = `${ratio * 100}%`;
+    bar.classList.toggle('low', state.tasbih.reciteTimer <= 5);
+    val.textContent = `${Math.ceil(Math.max(0, state.tasbih.reciteTimer))}d`;
+    val.classList.toggle('low', state.tasbih.reciteTimer <= 5);
+    if (state.tasbih.reciteTimer <= 0 && !state.tasbih.pendingClose) {
+      triggerTasbihFail('Waktu baca habis! Fokus dan baca dengan cepat.');
+    }
+    audio.silenceDynamic();
   } else if (state.mode === 'title') {
     // Atmospheric orbiting camera on title screen
     const a = now * 0.00014;
@@ -1388,6 +2126,13 @@ function updateFrustumCulling() {
   for (let i = 0; i < ghosts.length; i++) {
     const g = ghosts[i];
     if (g.rig) rigged++;
+    if (g.state === 'BANISHED') {
+      g.mesh.visible = false;
+      gc++;
+      culled++;
+      total++;
+      continue;
+    }
     _tmpSphere.center.set(g.x, 1.4, g.z);
     _tmpSphere.radius = g.type === 'genderuwo' ? 3.2 : 2.6;
     const dx = g.x - cx;
@@ -1433,9 +2178,30 @@ function updateFrustumCulling() {
 
 window.__GAME_DEBUG__ = () => ({
   mode: state.mode,
+  player: {
+    x: state.player.x,
+    z: state.player.z,
+    hp: state.player.hp,
+    got: state.player.got,
+    inSafe: state.player.inSafe,
+  },
+  tasbih: {
+    cooldown: state.tasbih.cooldown,
+    shieldTimer: state.tasbih.shieldTimer,
+    banished: state.banished,
+    activeMode: state.tasbih.activeMode,
+    challengeRef: state.tasbih.challenge?.ref || null,
+    challengeLatin: state.tasbih.challenge?.latin || null,
+    chainCorrectId: state.tasbih.chainChallenge?.correctVerse?.id || null,
+  },
   cull: { ..._cullStats },
   ghosts: ghosts.map((g) => ({
     type: g.type,
+    state: g.state,
+    x: +g.x.toFixed(2),
+    z: +g.z.toFixed(2),
+    targetX: +g.targetX.toFixed(2),
+    targetZ: +g.targetZ.toFixed(2),
     visible: g.mesh.visible,
     rigged: Boolean(g.rig),
     bones: g.rig ? g.rig.boneCount : 0,
@@ -1684,17 +2450,8 @@ preloadSketchfabAssets(ACTIVE_GLB_KEYS).then((res) => {
   const count = loadedKeys.length;
   if (count > 0) {
     if (assetBadge) assetBadge.textContent = `Model 3D GLB aktif: ${count} (Mint.gg CC0)`;
-    for (const g of ghosts) {
-      const targetH = g.type === 'genderuwo' ? 2.8 : g.type === 'kunti' ? 2.05 : 1.9;
-      const glbMesh = instantiateAsset(g.type, targetH);
-      if (glbMesh) {
-        g.mesh.clear();
-        g.mesh.add(glbMesh);
-        g.mesh.updateMatrixWorld(true);
-        const rig = autoRigGhost(glbMesh, g.type);
-        g.rig = rig;
-      }
-    }
+    glbAssetsReady = true;
+    upgradeGhostsWithGlb();
     const riggedCount = ghosts.filter((g) => Boolean(g.rig)).length;
     if (assetBadge) {
       assetBadge.textContent = riggedCount > 0

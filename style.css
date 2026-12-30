@@ -838,3 +838,423 @@ body.is-touch #controls-strip { display: none; }
 .asset-badge { font-size: 11px; color: #64748b; }
 .credits-mini { font-size: 10px; color: #64748b; margin-top: 10px; line-height: 1.4; }
 .best-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+
+/* === Tasbih (Senjata Tasbih) HUD, Touch Button & Surah Recitation Modal === */
+.pill.tasbih {
+  color: #8bf3c0;
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(105, 227, 168, 0.5);
+  box-shadow: 0 0 10px rgba(105, 227, 168, 0.22), inset 0 0 8px rgba(105, 227, 168, 0.1);
+}
+
+.pill.tasbih.cooldown {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  box-shadow: none;
+  opacity: 0.85;
+}
+
+.pill.tasbih.shield {
+  color: #fef3c7;
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.34), rgba(245, 158, 11, 0.26));
+  border-color: #7ef0ba;
+  animation: tasbihShieldPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes tasbihShieldPulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(105, 227, 168, 0.45), inset 0 0 10px rgba(126, 240, 186, 0.25); }
+  50% { box-shadow: 0 0 18px rgba(240, 184, 77, 0.65), inset 0 0 16px rgba(126, 240, 186, 0.45); }
+}
+
+.pill.banished {
+  color: #f3e2bb;
+  background: linear-gradient(180deg, rgba(240, 184, 77, 0.16), rgba(16, 185, 129, 0.14));
+  border-color: rgba(240, 184, 77, 0.42);
+}
+
+.pill.banished b { color: #8bf3c0; }
+
+/* Touch button: stands out from the generic touch buttons */
+.touch-btn.tasbih-btn {
+  grid-column: span 2;
+  color: #f6ffe9;
+  border-color: rgba(122, 232, 176, 0.75);
+  background: linear-gradient(180deg, rgba(16, 110, 79, 0.82), rgba(9, 46, 34, 0.86));
+  box-shadow: 0 0 14px rgba(105, 227, 168, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  letter-spacing: 0.04em;
+}
+
+.touch-btn.tasbih-btn.cooldown {
+  opacity: 0.5;
+  filter: saturate(0.6);
+}
+
+.touch-btn.tasbih-btn.active {
+  background: linear-gradient(180deg, rgba(240, 184, 77, 0.6), rgba(16, 110, 79, 0.75));
+  border-color: #fef3c7;
+}
+
+/* Recitation modal */
+#tasbih-overlay {
+  z-index: 12;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(14, 74, 54, 0.72), rgba(4, 12, 9, 0.96) 70%),
+    radial-gradient(circle at 50% 100%, rgba(240, 184, 77, 0.14), transparent 60%);
+  backdrop-filter: blur(6px);
+}
+
+#tasbih-overlay .tasbih-card {
+  width: min(560px, 100%);
+  max-width: 560px;
+  text-align: left;
+  padding: 18px 20px 16px;
+  border-color: rgba(105, 227, 168, 0.42);
+  background: linear-gradient(180deg, rgba(11, 26, 21, 0.95), rgba(6, 15, 12, 0.97));
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.85),
+    inset 0 0 40px rgba(105, 227, 168, 0.08),
+    0 0 26px rgba(105, 227, 168, 0.12);
+}
+
+.tasbih-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tasbih-eyebrow {
+  margin-bottom: 0;
+  color: #7ef0ba;
+  letter-spacing: 0.16em;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.tasbih-timer-val {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: #a7f3d0;
+  min-width: 42px;
+  text-align: right;
+}
+
+.tasbih-timer-val.low {
+  color: #f87171;
+  text-shadow: 0 0 10px rgba(248, 113, 113, 0.55);
+}
+
+.tasbih-timer-track {
+  height: 6px;
+  margin: 9px 0 12px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.tasbih-timer-bar {
+  height: 100%;
+  width: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #16a34a, #7ef0ba 55%, #f0b84d);
+  box-shadow: 0 0 12px rgba(126, 240, 186, 0.5);
+  transition: width 0.18s linear;
+}
+
+.tasbih-ref {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #fde68a;
+  background: rgba(240, 184, 77, 0.12);
+  border: 1px solid rgba(240, 184, 77, 0.38);
+  border-radius: 99px;
+  padding: 3px 10px;
+  margin-bottom: 10px;
+}
+
+.tasbih-arabic {
+  font-family: "Amiri", "Scheherazade New", "Traditional Arabic", "Noto Naskh Arabic", serif;
+  font-size: clamp(24px, 5vw, 34px);
+  line-height: 1.75;
+  font-weight: 700;
+  color: #fef3c7;
+  text-align: center;
+  direction: rtl;
+  background: rgba(3, 8, 6, 0.72);
+  border: 1px solid rgba(240, 184, 77, 0.45);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.6), 0 0 18px rgba(240, 184, 77, 0.1);
+  overflow-wrap: anywhere;
+}
+
+.tasbih-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tasbih-tab {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #b6c2bb;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tasbih-tab.active {
+  color: #062b1d;
+  background: linear-gradient(180deg, #9ff5c6, #6ee7a8);
+  border-color: #7ef0ba;
+  box-shadow: 0 0 14px rgba(126, 240, 186, 0.4);
+}
+
+.tasbih-panel.hidden { display: none; }
+
+.tasbih-hint {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.tasbih-hint b { color: #fde68a; }
+
+.tasbih-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+
+#tasbih-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 16px;
+  padding: 11px 12px;
+  border-radius: 9px;
+  color: #eef7f1;
+  background: rgba(4, 12, 9, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  outline: none;
+  font-family: var(--sans);
+  text-align: left;
+}
+
+#tasbih-input::placeholder { color: rgba(148, 163, 184, 0.65); }
+
+#tasbih-input:focus {
+  border-color: #7ef0ba;
+  box-shadow: 0 0 0 3px rgba(105, 227, 168, 0.22);
+}
+
+.btn-tasbih-fire {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 11px 18px;
+  border-radius: 9px;
+  cursor: pointer;
+  color: #052a1c;
+  background: linear-gradient(180deg, #a7f3c8, #4fd48d);
+  border: 1px solid #7ef0ba;
+  box-shadow: 0 6px 20px rgba(79, 212, 141, 0.3);
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.btn-tasbih-fire:hover { transform: translateY(-1px); filter: brightness(1.05); }
+
+.tasbih-voice-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(3, 8, 6, 0.6);
+  border: 1px solid rgba(105, 227, 168, 0.24);
+}
+
+.btn-tasbih-mic {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 11px 20px;
+  border-radius: 99px;
+  cursor: pointer;
+  color: #eafff4;
+  background: linear-gradient(180deg, rgba(16, 120, 86, 0.9), rgba(8, 52, 38, 0.92));
+  border: 1px solid rgba(126, 240, 186, 0.6);
+  transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.btn-tasbih-mic:hover { transform: translateY(-1px); }
+
+.btn-tasbih-mic.listening {
+  background: linear-gradient(180deg, rgba(185, 40, 40, 0.9), rgba(96, 16, 16, 0.92));
+  border-color: #fca5a5;
+  color: #fff;
+  animation: tasbihMicPulse 1s ease-in-out infinite;
+}
+
+@keyframes tasbihMicPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.5), 0 0 12px rgba(126, 240, 186, 0.35); }
+  50% { box-shadow: 0 0 0 8px rgba(248, 113, 113, 0), 0 0 22px rgba(126, 240, 186, 0.55); }
+}
+
+.tasbih-mic-status {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #9fb3a8;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.tasbih-transcript {
+  width: 100%;
+  min-height: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #fde68a;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.tasbih-transcript:empty { display: none; }
+
+.tasbih-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tasbih-choice {
+  display: block;
+  width: 100%;
+  text-align: center;
+  cursor: pointer;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #fef3c7;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.tasbih-choice:hover,
+.tasbih-choice:focus-visible {
+  background: rgba(105, 227, 168, 0.14);
+  border-color: #7ef0ba;
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.tasbih-choice .choice-arabic {
+  display: block;
+  direction: rtl;
+  font-family: "Amiri", "Scheherazade New", "Traditional Arabic", "Noto Naskh Arabic", serif;
+  font-size: clamp(19px, 4.2vw, 24px);
+  line-height: 1.7;
+  color: #fef3c7;
+}
+
+.tasbih-choice .choice-latin {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: #93a39a;
+  overflow-wrap: anywhere;
+}
+
+.tasbih-choice.correct {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: #6ee7a8;
+  box-shadow: 0 0 16px rgba(110, 231, 168, 0.35);
+}
+
+.tasbih-choice.wrong {
+  background: rgba(155, 28, 28, 0.34);
+  border-color: #f87171;
+  box-shadow: 0 0 14px rgba(248, 113, 113, 0.28);
+}
+
+.tasbih-feedback {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.tasbih-feedback.ok {
+  color: #d1fae5;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(110, 231, 168, 0.6);
+}
+
+.tasbih-feedback.err {
+  color: #fee2e2;
+  background: rgba(153, 27, 27, 0.28);
+  border: 1px solid rgba(248, 113, 113, 0.6);
+}
+
+.tasbih-actions { margin-top: 12px; }
+
+/* Compact / mobile fit for the recitation modal */
+@media (max-width: 720px) {
+  #tasbih-overlay { padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
+  #tasbih-overlay .tasbih-card { padding: 14px 13px 12px; border-radius: 12px; }
+  .tasbih-head { flex-wrap: wrap; gap: 6px; }
+  .tasbih-eyebrow { font-size: 9px; letter-spacing: 0.1em; }
+  .tasbih-timer-val { font-size: 13px; min-width: 34px; }
+  .tasbih-timer-track { margin: 7px 0 10px; }
+  .tasbih-arabic { padding: 11px 12px; margin-bottom: 10px; line-height: 1.7; }
+  .tasbih-tabs { gap: 4px; margin-bottom: 10px; }
+  .tasbih-tab { font-size: 10px; padding: 8px 4px; }
+  .tasbih-hint { font-size: 12px; margin-bottom: 8px; }
+  .tasbih-input-row { flex-direction: column; align-items: stretch; }
+  #tasbih-input { flex: 1 1 auto; width: 100%; }
+  .btn-tasbih-fire { width: 100%; padding: 12px 14px; }
+  .btn-tasbih-mic { width: 100%; padding: 12px 14px; }
+  .tasbih-voice-box { padding: 10px; }
+  .tasbih-choice { padding: 9px 10px; }
+  .tasbih-feedback { font-size: 11px; padding: 8px 10px; }
+  .tasbih-actions { margin-top: 10px; }
+  .touch-btn.tasbih-btn { min-width: 0; }
+}
+
+@media (max-height: 540px) {
+  #tasbih-overlay { align-items: flex-start; padding-top: max(10px, env(safe-area-inset-top)); }
+  #tasbih-overlay .tasbih-card { padding: 12px 14px 10px; }
+  .tasbih-arabic { font-size: clamp(20px, 4vw, 26px); line-height: 1.6; padding: 9px 12px; margin-bottom: 8px; }
+  .tasbih-ref { margin-bottom: 7px; padding: 2px 9px; font-size: 10px; }
+  .tasbih-tabs { margin-bottom: 8px; }
+  .tasbih-tab { padding: 7px 6px; }
+  .tasbih-hint { margin-bottom: 7px; line-height: 1.35; }
+  .tasbih-timer-track { margin: 6px 0 8px; }
+  .tasbih-actions { margin-top: 8px; }
+  .tasbih-choice .choice-arabic { font-size: clamp(17px, 3.6vw, 21px); line-height: 1.5; }
+}
