@@ -9,8 +9,9 @@ import { SpatialCollision } from './collision.js';
 import { createTextures } from './textures.js';
 import { AudioManager } from './audio.js?v=20261230-3';
 import { createGhostMesh, createMotorMesh, createJimatMesh } from './entities.js';
-import { buildWorld } from './world.js';
+import { buildWorld } from './world.js?v=20261230-5';
 import { preloadSketchfabAssets, instantiateAsset } from './assets.js';
+import { autoRigGhost, updateGhostRig } from './autorig.js?v=20261230-5';
 import { MultiplayerClient, ROLES } from './multiplayer.js';
 
 // ---------- DOM ----------
@@ -251,7 +252,10 @@ function getScareClone(ghostType) {
   if (scareClones.has(ghostType)) return scareClones.get(ghostType);
   const srcGhost = ghosts.find((g) => g.type === ghostType) || ghosts[0];
   if (!srcGhost || !srcGhost.mesh || !scareRig) return null;
-  const clone = srcGhost.mesh.clone(true);
+  // Prefer a fresh static GLB instance so SkinnedMesh skeleton cloning never breaks on Safari
+  const targetH = ghostType === 'genderuwo' ? 2.8 : ghostType === 'kunti' ? 2.05 : 1.9;
+  const freshGlb = instantiateAsset(ghostType, targetH);
+  const clone = freshGlb || srcGhost.mesh.clone(true);
   clone.position.set(0, 0, 0);
   clone.rotation.set(0, 0, 0);
   clone.scale.set(1, 1, 1);
@@ -1078,6 +1082,11 @@ function updateGhosts(dt) {
     g.mesh.rotation.set(pitch, g.yaw + yawTwist, roll);
     g.mesh.scale.set(sx, sy, sx);
 
+    // Skeletal bone animation (skipped when ghost is outside camera View Frustum)
+    if (g.rig && g.mesh.visible) {
+      updateGhostRig(g.rig, g.phase, isMoving, isChasing);
+    }
+
     // Hit player
     if (dist < (p.onMotor ? 2.1 : 1.55) && g.cd <= 0 && !p.inSafe) {
       g.cd = g.cfg.cooldown;
@@ -1317,8 +1326,111 @@ function loop(now) {
     flashlight.intensity = 0;
   }
 
+  // View Frustum Culling before rendering
+  updateFrustumCulling();
   renderer.render(scene, camera);
 }
+
+// ---------- View Frustum Culling ----------
+const _frustum = new THREE.Frustum();
+const _projScreenMatrix = new THREE.Matrix4();
+const _tmpSphere = new THREE.Sphere();
+const _cullStats = {
+  total: 0,
+  visible: 0,
+  culled: 0,
+  ghostsVisible: 0,
+  ghostsCulled: 0,
+  riggedGhosts: 0,
+};
+const CULL_MAX_DIST_SQ = 128 * 128;
+
+function updateFrustumCulling() {
+  camera.updateMatrixWorld();
+  _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _frustum.setFromProjectionMatrix(_projScreenMatrix);
+
+  const cx = camera.position.x;
+  const cz = camera.position.z;
+  let total = 0;
+  let visible = 0;
+  let culled = 0;
+
+  // 1. Static world groups (houses + mosque)
+  const targets = worldData && worldData.cullTargets ? worldData.cullTargets : [];
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    const sp = t.sphere;
+    const dx = sp.center.x - cx;
+    const dz = sp.center.z - cz;
+    const distOk = dx * dx + dz * dz <= (CULL_MAX_DIST_SQ + sp.radius * sp.radius * 4);
+    const inView = distOk && _frustum.intersectsSphere(sp);
+    t.obj.visible = inView;
+    total++;
+    if (inView) visible++;
+    else culled++;
+  }
+
+  // 2. Ghosts (also skips skeletal bone update when culled)
+  let gv = 0;
+  let gc = 0;
+  let rigged = 0;
+  for (let i = 0; i < ghosts.length; i++) {
+    const g = ghosts[i];
+    if (g.rig) rigged++;
+    _tmpSphere.center.set(g.x, 1.4, g.z);
+    _tmpSphere.radius = g.type === 'genderuwo' ? 3.2 : 2.6;
+    const dx = g.x - cx;
+    const dz = g.z - cz;
+    const inView = (dx * dx + dz * dz <= CULL_MAX_DIST_SQ) && _frustum.intersectsSphere(_tmpSphere);
+    g.mesh.visible = inView;
+    total++;
+    if (inView) { visible++; gv++; }
+    else { culled++; gc++; }
+  }
+
+  // 3. Motor
+  if (motorMesh && state.motor) {
+    _tmpSphere.center.set(state.motor.x, 1.0, state.motor.z);
+    _tmpSphere.radius = 3.2;
+    const inView = _frustum.intersectsSphere(_tmpSphere);
+    motorMesh.visible = inView;
+    total++;
+    if (inView) visible++;
+    else culled++;
+  }
+
+  // 4. Jimat pickups (only if not yet collected)
+  for (let i = 0; i < jimatItems.length; i++) {
+    const j = jimatItems[i];
+    if (j.got || !j.mesh) continue;
+    _tmpSphere.center.set(j.x, 1.2, j.z);
+    _tmpSphere.radius = 2.6;
+    const inView = _frustum.intersectsSphere(_tmpSphere);
+    j.mesh.visible = inView;
+    total++;
+    if (inView) visible++;
+    else culled++;
+  }
+
+  _cullStats.total = total;
+  _cullStats.visible = visible;
+  _cullStats.culled = culled;
+  _cullStats.ghostsVisible = gv;
+  _cullStats.ghostsCulled = gc;
+  _cullStats.riggedGhosts = rigged;
+}
+
+window.__GAME_DEBUG__ = () => ({
+  mode: state.mode,
+  cull: { ..._cullStats },
+  ghosts: ghosts.map((g) => ({
+    type: g.type,
+    visible: g.mesh.visible,
+    rigged: Boolean(g.rig),
+    bones: g.rig ? g.rig.boneCount : 0,
+  })),
+});
 
 // ---------- Co-op Multiplayer & Sketchfab GLB Assets ----------
 let selectedRole = 'warga';
@@ -1566,9 +1678,17 @@ preloadSketchfabAssets(ACTIVE_GLB_KEYS).then((res) => {
       const targetH = g.type === 'genderuwo' ? 2.8 : g.type === 'kunti' ? 2.05 : 1.9;
       const glbMesh = instantiateAsset(g.type, targetH);
       if (glbMesh) {
+        const rig = autoRigGhost(glbMesh, g.type);
+        g.rig = rig;
         g.mesh.clear();
         g.mesh.add(glbMesh);
       }
+    }
+    const riggedCount = ghosts.filter((g) => Boolean(g.rig)).length;
+    if (assetBadge) {
+      assetBadge.textContent = riggedCount > 0
+        ? `GLB aktif: ${count} · Auto-rig ${riggedCount} hantu · Frustum Cull ON`
+        : `Model 3D GLB aktif: ${count} (Mint.gg CC0)`;
     }
     // Clear cached procedural scare clones so jumpscare uses the real Mint.gg GLB models
     for (const m of scareClones.values()) scareRig.remove(m);

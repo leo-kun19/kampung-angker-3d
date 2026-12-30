@@ -23,6 +23,7 @@ export function buildWorld(scene, tex, col) {
   const housesData = [];
   const gravesData = [];
   const treesData = [];
+  const cullTargets = [];
 
   // 1. Ground plane
   const ground = new THREE.Mesh(
@@ -149,6 +150,14 @@ export function buildWorld(scene, tex, col) {
   mosGroup.add(mosLight);
 
   group.add(mosGroup);
+  cullTargets.push({
+    obj: mosGroup,
+    sphere: new THREE.Sphere(
+      new THREE.Vector3(MOSQUE.x, 7, MOSQUE.z),
+      Math.hypot(MOSQUE.w, MOSQUE.d) * 0.72 + 12
+    ),
+    kind: 'mosque',
+  });
   col.addAABB(MOSQUE.x, MOSQUE.z, MOSQUE.w + 0.6, MOSQUE.d + 0.6, 'mosque');
 
   // 5. Cemetery (Pemakaman Tua)
@@ -234,10 +243,11 @@ export function buildWorld(scene, tex, col) {
       continue;
     }
 
+    const houseGroup = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMats[i % 2]);
     body.position.set(x, h / 2, z);
     body.receiveShadow = true;
-    group.add(body);
+    houseGroup.add(body);
 
     // Pyramid / hipped clay tile roof
     const roof = new THREE.Mesh(
@@ -246,13 +256,13 @@ export function buildWorld(scene, tex, col) {
     );
     roof.rotation.y = Math.PI / 4;
     roof.position.set(x, h + 1.35, z);
-    group.add(roof);
+    houseGroup.add(roof);
 
     // Front window (lit randomly, no PointLight cost)
     const isLit = rnd() < 0.28;
     const win = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.15), isLit ? litWinMat : darkWinMat);
     win.position.set(x, h * 0.52, z + d / 2 + 0.06);
-    group.add(win);
+    houseGroup.add(win);
 
     if (isLit) {
       const wg = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -264,8 +274,18 @@ export function buildWorld(scene, tex, col) {
       }));
       wg.position.set(x, h * 0.52, z + d / 2 + 0.3);
       wg.scale.set(4.5, 4.5, 1);
-      group.add(wg);
+      houseGroup.add(wg);
     }
+
+    group.add(houseGroup);
+    cullTargets.push({
+      obj: houseGroup,
+      sphere: new THREE.Sphere(
+        new THREE.Vector3(x, h * 0.65, z),
+        Math.hypot(w, d, h) * 0.62 + 3.2
+      ),
+      kind: 'house',
+    });
 
     housesData.push({ x, z, w, d });
     col.addAABB(x, z, w + 0.2, d + 0.2, 'house');
@@ -345,5 +365,5 @@ export function buildWorld(scene, tex, col) {
   group.add(trunkInst, crownInst);
 
   scene.add(group);
-  return { group, housesData, gravesData, treesData };
+  return { group, housesData, gravesData, treesData, cullTargets };
 }
