@@ -55,11 +55,13 @@ export const MOTOR_CFG = {
   mountDist: 4.5,
 };
 
+export const GHOST_SPEED_MUL = 100;
+
 export const GHOST_CFG = {
   pocong: {
     label: 'POCONG',
-    speed: 5.4,
-    chaseSpeed: 6.7,
+    speed: 5.4 * GHOST_SPEED_MUL,
+    chaseSpeed: 6.7 * GHOST_SPEED_MUL,
     senseRange: 24,
     damage: 16,
     cooldown: 2.2,
@@ -67,8 +69,8 @@ export const GHOST_CFG = {
   },
   kunti: {
     label: 'KUNTILANAK',
-    speed: 5.8,
-    chaseSpeed: 7.4,
+    speed: 5.8 * GHOST_SPEED_MUL,
+    chaseSpeed: 7.4 * GHOST_SPEED_MUL,
     senseRange: 34,
     damage: 22,
     cooldown: 2.0,
@@ -76,8 +78,8 @@ export const GHOST_CFG = {
   },
   genderuwo: {
     label: 'GENDERUWO',
-    speed: 3.6,
-    chaseSpeed: 4.7,
+    speed: 3.6 * GHOST_SPEED_MUL,
+    chaseSpeed: 4.7 * GHOST_SPEED_MUL,
     senseRange: 28,
     damage: 32,
     cooldown: 2.6,

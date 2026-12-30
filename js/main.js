@@ -4,7 +4,7 @@ import {
   HALF_WORLD, ROAD_CENTERS, ROAD_WIDTH, MOSQUE, CEMETERY, JIMAT_DEFS,
   PLAYER_CFG, MOTOR_CFG, GHOST_CFG, GRAPHICS_PRESETS,
   detectIsTouch, loadSettings, saveSettings, loadBestTime, saveBestTime, formatTime,
-} from './config.js';
+} from './config.js?v=20261230-7';
 import { SpatialCollision } from './collision.js';
 import { createTextures } from './textures.js';
 import { AudioManager } from './audio.js?v=20261230-3';
@@ -1012,9 +1012,19 @@ function updateGhosts(dt) {
     }
 
     if (moveX !== 0 || moveZ !== 0) {
-      g.x += moveX * spd * dt;
-      g.z += moveZ * spd * dt;
-      col.resolve(g, 0.72);
+      const totalDist = spd * dt;
+      const steps = Math.max(1, Math.min(32, Math.ceil(totalDist / 2.0)));
+      const stepDist = totalDist / steps;
+      const bound = HALF_WORLD - 2;
+      for (let s = 0; s < steps; s++) {
+        g.x += moveX * stepDist;
+        g.z += moveZ * stepDist;
+        if (g.x < -bound) g.x = -bound;
+        else if (g.x > bound) g.x = bound;
+        if (g.z < -bound) g.z = -bound;
+        else if (g.z > bound) g.z = bound;
+        col.resolve(g, 0.72);
+      }
       g.yaw = Math.atan2(moveX, moveZ);
     }
 
