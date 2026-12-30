@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090d" />
+  <title>Kampung Angker 3D — Malam Jumat Kliwon</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="Kampung Angker 3D"></canvas>
+
+  <!-- Atmospheric Overlays -->
+  <div id="vignette" aria-hidden="true"></div>
+  <div id="damage-flash" aria-hidden="true"></div>
+  <div id="jumpscare-layer" aria-hidden="true">
+    <div id="jumpscare-face"></div>
+  </div>
+  <div id="crosshair" aria-hidden="true"></div>
+
+  <!-- Active HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Compass -->
+    <div id="compass-wrap">
+      <div id="compass-bar">
+        <div id="compass-track"></div>
+        <div id="compass-center"></div>
+      </div>
+      <div id="objective-line">Kumpulkan 5 Jimat lalu kembali ke Masjid</div>
+    </div>
+
+    <!-- Top-Left Status Panel -->
+    <div id="status-panel">
+      <div class="stat-row">
+        <span class="stat-label">NYAWA</span>
+        <div class="bar-bg"><div id="hp-bar" class="bar-fill hp"></div></div>
+        <span id="hp-val" class="stat-val">100</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">STAMINA</span>
+        <div class="bar-bg"><div id="stam-bar" class="bar-fill stam"></div></div>
+        <span id="stam-val" class="stat-val">100</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">SENTER</span>
+        <div class="bar-bg"><div id="bat-bar" class="bar-fill bat"></div></div>
+        <span id="bat-val" class="stat-val">100</span>
+      </div>
+      <div class="meta-row">
+        <span id="jimat-pill" class="pill">JIMAT <b>0/5</b></span>
+        <span id="mode-pill" class="pill mode">JALAN KAKI</span>
+        <span id="timer-pill" class="pill timer">00:00</span>
+      </div>
+      <div id="jimat-list"></div>
+    </div>
+
+    <!-- Top-Right Minimap & Quick Buttons -->
+    <div id="right-panel">
+      <canvas id="minimap" width="160" height="160"></canvas>
+      <div id="quick-btns">
+        <button id="btn-mute" class="icon-btn" title="Bisukan / Nyalakan Audio (M)" aria-label="Toggle audio">🔊</button>
+        <button id="btn-pause" class="icon-btn" title="Jeda / Pengaturan (Esc)" aria-label="Pause">⏸</button>
+      </div>
+      <div id="safe-badge" class="hidden">ZONA AMAN: MASJID</div>
+    </div>
+
+    <!-- Center Toast & Context Prompt -->
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="prompt-pill" class="hidden"></div>
+
+    <!-- Desktop Hint Strip -->
+    <div id="controls-strip">
+      <span><b>WASD</b> Gerak</span>
+      <span><b>Shift</b> Lari</span>
+      <span><b>Mouse</b> Kamera</span>
+      <span><b>Klik/F</b> Senter</span>
+      <span><b>E</b> Motor</span>
+      <span><b>R</b> Unstuck</span>
+      <span><b>Esc</b> Jeda</span>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touch-controls">
+      <div id="joy-zone">
+        <div id="joy-base">
+          <div id="joy-thumb"></div>
+        </div>
+      </div>
+      <div id="touch-look-zone"></div>
+      <div id="touch-actions">
+        <button id="t-light" class="touch-btn">SENTER</button>
+        <button id="t-sprint" class="touch-btn">LARI</button>
+        <button id="t-motor" class="touch-btn hidden">MOTOR</button>
+        <button id="t-unstuck" class="touch-btn hidden">UNSTUCK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Title / Start Overlay -->
+  <div id="title-overlay" class="overlay">
+    <div class="overlay-card">
+      <div class="eyebrow">MALAM JUMAT KLIWON • 3D WEBGL</div>
+      <h1>KAMPUNG ANGKER</h1>
+      <p class="subtitle">
+        Kumpulkan <b>5 jimat pusaka</b> yang tersebar di seluruh kampung lalu bawa kembali ke <b>Masjid</b>.
+        Gunakan <b>senter</b> untuk memukul mundur <b>Pocong</b> &amp; <b>Kuntilanak</b>, dan waspadai <b>Genderuwo</b>.
+      </p>
+      <div class="controls-grid">
+        <div><span>WASD / Panah</span>Gerak &amp; Kemudi</div>
+        <div><span>Mouse / Drag</span>Arah Kamera</div>
+        <div><span>Klik / F</span>Senter On/Off</div>
+        <div><span>E / R</span>Motor / Unstuck</div>
+        <div><span>Shift</span>Lari (Stamina)</div>
+        <div><span>Esc / M</span>Jeda / Mute</div>
+      </div>
+      <p class="warn-note">⚠ Mengandung efek suara mendadak, kedipan cahaya rendah, &amp; jump-scare singkat (bisa dikecilkan di Pengaturan).</p>
+      <div class="btn-row">
+        <button id="btn-start" class="btn-primary">MULAI BERMAIN</button>
+        <button id="btn-title-settings" class="btn-secondary">PENGATURAN</button>
+      </div>
+      <div id="best-time-title" class="best-time"></div>
+    </div>
+  </div>
+
+  <!-- Pause / Settings Overlay -->
+  <div id="pause-overlay" class="overlay hidden">
+    <div class="overlay-card compact">
+      <div class="eyebrow">DIJEDA</div>
+      <h2>PENGATURAN</h2>
+      <div class="settings-list">
+        <label class="setting-row">
+          <span>Grafis</span>
+          <select id="opt-quality">
+            <option value="low">Ringan (Mobile/FPS Tinggi)</option>
+            <option value="medium" selected>Sedang (Seimbang)</option>
+            <option value="high">Tinggi (Bayangan Tajam)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Sensitivitas Kamera</span>
+          <input id="opt-sens" type="range" min="0.4" max="2.4" step="0.1" value="1.0" />
+        </label>
+        <label class="setting-row">
+          <span>Volume Utama</span>
+          <input id="opt-master" type="range" min="0" max="1" step="0.05" value="0.75" />
+        </label>
+        <label class="setting-row">
+          <span>Volume Ambien</span>
+          <input id="opt-ambient" type="range" min="0" max="1" step="0.05" value="0.55" />
+        </label>
+        <label class="setting-row">
+          <span>Volume SFX Hantu</span>
+          <input id="opt-sfx" type="range" min="0" max="1" step="0.05" value="0.85" />
+        </label>
+        <label class="setting-row check">
+          <span>Kurangi Intensitas Jump-Scare</span>
+          <input id="opt-reduce-scare" type="checkbox" />
+        </label>
+      </div>
+      <div class="btn-row">
+        <button id="btn-resume" class="btn-primary">LANJUTKAN</button>
+        <button id="btn-restart-pause" class="btn-secondary">ULANGI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- End Overlay (Win / Lose) -->
+  <div id="end-overlay" class="overlay hidden">
+    <div class="overlay-card compact">
+      <div id="end-eyebrow" class="eyebrow">HASIL</div>
+      <h1 id="end-title">KAMU SELAMAT</h1>
+      <p id="end-desc" class="subtitle"></p>
+      <div id="end-stats" class="end-stats"></div>
+      <div class="btn-row">
+        <button id="btn-replay" class="btn-primary">MAIN LAGI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WebGL Error Fallback -->
+  <div id="error-overlay" class="overlay hidden">
+    <div class="overlay-card compact">
+      <h2>WebGL Tidak Tersedia</h2>
+      <p class="subtitle" id="error-text">Browser atau perangkatmu tidak mendukung rendering 3D WebGL. Coba aktifkan akselerasi hardware atau buka di Chrome/Firefox/Safari terbaru.</p>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

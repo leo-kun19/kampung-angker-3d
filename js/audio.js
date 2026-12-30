@@ -1,0 +1,339 @@
+// Procedural Spatial Web Audio Manager for Kampung Angker 3D
+
+export class AudioManager {
+  constructor(settings) {
+    this.settings = settings;
+    this.ctx = null;
+    this.masterGain = null;
+    this.ambientGain = null;
+    this.sfxGain = null;
+    this.droneGain = null;
+    this.motorOsc = null;
+    this.motorGain = null;
+    this.noiseBuffer = null;
+    this.initialized = false;
+    this.lastHeartbeat = 0;
+  }
+
+  init() {
+    if (this.initialized) {
+      this.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+
+    this.masterGain = this.ctx.createGain();
+    this.ambientGain = this.ctx.createGain();
+    this.sfxGain = this.ctx.createGain();
+
+    this.ambientGain.connect(this.masterGain);
+    this.sfxGain.connect(this.masterGain);
+    this.masterGain.connect(this.ctx.destination);
+
+    // Reusable noise buffer
+    const sr = this.ctx.sampleRate;
+    this.noiseBuffer = this.ctx.createBuffer(1, sr * 2, sr);
+    const data = this.noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+    // Night horror drone (two detuned low saw waves through lowpass)
+    const o1 = this.ctx.createOscillator();
+    const o2 = this.ctx.createOscillator();
+    o1.type = 'sawtooth';
+    o2.type = 'sawtooth';
+    o1.frequency.value = 49;
+    o2.frequency.value = 51.8;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 160;
+    this.droneGain = this.ctx.createGain();
+    this.droneGain.gain.value = 0.04;
+    o1.connect(f);
+    o2.connect(f);
+    f.connect(this.droneGain);
+    this.droneGain.connect(this.ambientGain);
+    o1.start();
+    o2.start();
+
+    // Soft night wind
+    const wind = this.ctx.createBufferSource();
+    wind.buffer = this.noiseBuffer;
+    wind.loop = true;
+    const wf = this.ctx.createBiquadFilter();
+    wf.type = 'bandpass';
+    wf.frequency.value = 340;
+    wf.Q.value = 1.4;
+    const wg = this.ctx.createGain();
+    wg.gain.value = 0.045;
+    wind.connect(wf);
+    wf.connect(wg);
+    wg.connect(this.ambientGain);
+    wind.start();
+
+    // Dynamic motor engine loop
+    this.motorOsc = this.ctx.createOscillator();
+    this.motorOsc.type = 'sawtooth';
+    this.motorOsc.frequency.value = 48;
+    const mf = this.ctx.createBiquadFilter();
+    mf.type = 'lowpass';
+    mf.frequency.value = 260;
+    this.motorGain = this.ctx.createGain();
+    this.motorGain.gain.value = 0;
+    this.motorOsc.connect(mf);
+    mf.connect(this.motorGain);
+    this.motorGain.connect(this.sfxGain);
+    this.motorOsc.start();
+
+    this.initialized = true;
+    this.applySettings(this.settings);
+    this.resume();
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  applySettings(settings) {
+    this.settings = settings;
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const m = settings.muted ? 0 : settings.masterVol;
+    this.masterGain.gain.setTargetAtTime(m, now, 0.05);
+    this.ambientGain.gain.setTargetAtTime(settings.ambientVol, now, 0.05);
+    this.sfxGain.gain.setTargetAtTime(settings.sfxVol, now, 0.05);
+  }
+
+  silenceDynamic() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    this.motorGain.gain.setTargetAtTime(0, now, 0.08);
+    this.droneGain.gain.setTargetAtTime(0.015, now, 0.2);
+  }
+
+  updateListener(pos, forward, up) {
+    if (!this.initialized) return;
+    const l = this.ctx.listener;
+    if (l.positionX) {
+      l.positionX.value = pos.x;
+      l.positionY.value = pos.y;
+      l.positionZ.value = pos.z;
+      l.forwardX.value = forward.x;
+      l.forwardY.value = forward.y;
+      l.forwardZ.value = forward.z;
+      l.upX.value = up.x;
+      l.upY.value = up.y;
+      l.upZ.value = up.z;
+    } else if (l.setPosition) {
+      l.setPosition(pos.x, pos.y, pos.z);
+      l.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
+    }
+  }
+
+  updateTension(nearestGhostDist, isPlaying, motorSpeedAbs, onMotor) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const threat = isPlaying ? Math.max(0, Math.min(1, (34 - nearestGhostDist) / 28)) : 0;
+    this.droneGain.gain.setTargetAtTime(0.03 + threat * 0.14, now, 0.12);
+
+    if (onMotor && isPlaying) {
+      const pitch = 44 + Math.min(1, motorSpeedAbs / 19) * 95;
+      this.motorOsc.frequency.setTargetAtTime(pitch, now, 0.08);
+      this.motorGain.gain.setTargetAtTime(0.065 + Math.min(0.05, motorSpeedAbs * 0.003), now, 0.08);
+    } else {
+      this.motorGain.gain.setTargetAtTime(0, now, 0.1);
+    }
+
+    // Adaptive heartbeat when ghost is close
+    if (isPlaying && threat > 0.35) {
+      const interval = 0.95 - threat * 0.55;
+      if (now - this.lastHeartbeat >= interval) {
+        this.lastHeartbeat = now;
+        this._playHeartbeat(0.09 + threat * 0.14);
+      }
+    }
+  }
+
+  _playHeartbeat(vol) {
+    const t = this.ctx.currentTime;
+    [0, 0.16].forEach((offset, idx) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(idx === 0 ? 64 : 52, t + offset);
+      o.frequency.exponentialRampToValueAtTime(30, t + offset + 0.14);
+      g.gain.setValueAtTime(vol * (idx === 0 ? 1 : 0.7), t + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.16);
+      o.connect(g);
+      g.connect(this.sfxGain);
+      o.start(t + offset);
+      o.stop(t + offset + 0.18);
+    });
+  }
+
+  _spatialNode(x, y, z, maxDist = 52) {
+    const p = this.ctx.createPanner();
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse';
+    p.refDistance = 4;
+    p.maxDistance = maxDist;
+    p.rolloffFactor = 1.4;
+    if (p.positionX) {
+      p.positionX.value = x;
+      p.positionY.value = y;
+      p.positionZ.value = z;
+    } else if (p.setPosition) {
+      p.setPosition(x, y, z);
+    }
+    p.connect(this.sfxGain);
+    return p;
+  }
+
+  playClick() {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(1250, t);
+    o.frequency.exponentialRampToValueAtTime(420, t + 0.035);
+    g.gain.setValueAtTime(0.09, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    o.connect(g);
+    g.connect(this.sfxGain);
+    o.start(t);
+    o.stop(t + 0.05);
+  }
+
+  playFootstep(sprinting = false) {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = sprinting ? 540 : 380;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(sprinting ? 0.08 : 0.045, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.sfxGain);
+    src.start(t);
+    src.stop(t + 0.1);
+  }
+
+  playPickup() {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.11, t + i * 0.075);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.075 + 0.35);
+      o.connect(g);
+      g.connect(this.sfxGain);
+      o.start(t + i * 0.075);
+      o.stop(t + i * 0.075 + 0.36);
+    });
+  }
+
+  playKuntiLaugh(x, y, z) {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const pan = this._spatialNode(x, y, z, 65);
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    for (let i = 0; i < 8; i++) {
+      o.frequency.setValueAtTime(860 + (i % 2) * 320 - i * 18, t + i * 0.115);
+      g.gain.setValueAtTime(0.16, t + i * 0.115);
+      g.gain.setValueAtTime(0.005, t + i * 0.115 + 0.085);
+    }
+    o.connect(g);
+    g.connect(pan);
+    o.start(t);
+    o.stop(t + 1.0);
+  }
+
+  playGenderuwoGrowl(x, y, z) {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const pan = this._spatialNode(x, y, z, 55);
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(88, t);
+    o.frequency.linearRampToValueAtTime(58, t + 0.85);
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 210;
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    o.connect(f);
+    f.connect(g);
+    g.connect(pan);
+    o.start(t);
+    o.stop(t + 0.92);
+  }
+
+  playScream(reduceScare = false) {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(1400, t);
+    f.frequency.exponentialRampToValueAtTime(420, t + 0.55);
+    f.Q.value = 2.5;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(reduceScare ? 0.14 : 0.34, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.sfxGain);
+    src.start(t);
+    src.stop(t + 0.65);
+  }
+
+  playCrash() {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 480;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.26, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.sfxGain);
+    src.start(t);
+    src.stop(t + 0.3);
+  }
+
+  playWin() {
+    if (!this.initialized) return;
+    const t = this.ctx.currentTime;
+    [392, 493.88, 587.33, 783.99].forEach((freq, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.12, t + i * 0.16);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.16 + 0.85);
+      o.connect(g);
+      g.connect(this.sfxGain);
+      o.start(t + i * 0.16);
+      o.stop(t + i * 0.16 + 0.9);
+    });
+  }
+}
